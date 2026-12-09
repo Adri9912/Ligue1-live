@@ -921,3 +921,10 @@ html { scrollbar-gutter:stable; }
 
 .data-control-bar .refresh-signin { font-size:15px; font-weight:700; line-height:1.4; text-decoration:underline; text-underline-offset:3px; }
 @media(max-width:600px) { .data-control-bar .refresh-signin { font-size:14px; } }
+
+.header-account-link { display:inline-flex; align-items:center; gap:7px; min-height:40px; padding:0 13px; border-radius:8px; border:1px solid var(--line); background:var(--soft); color:var(--ink); font-size:12px; font-weight:650; white-space:nowrap; touch-action:manipulation; user-select:none; -webkit-user-select:none; transition:background .16s cubic-bezier(.23,1,.32,1), border-color .16s cubic-bezier(.23,1,.32,1), transform .14s cubic-bezier(.23,1,.32,1); }
+@media(hover:hover) and (pointer:fine) { .header-account-link:hover { background:var(--surface); border-color:var(--green-ink); } }
+.header-account-link:active { transform:scale(0.97); }
+.header-account-link.active { border-color:var(--green-ink); color:var(--green-ink); background:var(--green-soft); }
+@media(max-width:600px) { .header-account-link { width:40px; padding:0; justify-content:center; } .header-account-link span { display:none; } }
+@media(max-width:360px) { .header-actions>.header-account-link { width:36px; min-height:36px; } }

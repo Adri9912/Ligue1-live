@@ -14,7 +14,6 @@ import Information from './views/Information.vue'
 import Statistics from './views/Statistics.vue'
 import NotFound from './views/NotFound.vue'
 import './style.css'
-import { claimIntro } from './intro-session.mjs'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -38,17 +37,4 @@ const router = createRouter({
   scrollBehavior: (to, from, savedPosition) => savedPosition || { top: 0 },
 })
 router.afterEach(to => { document.title = `${to.meta.title} · Ligue 1 Live` })
-function reserveIntro() {
-  try { return claimIntro(window.localStorage) } catch { return true }
-}
-// Web Locks serialize simultaneous openings on this origin when supported.
-async function mountApp() {
-  let showIntro
-  try {
-    showIntro = navigator.locks
-      ? await navigator.locks.request('l1-intro', reserveIntro)
-      : reserveIntro()
-  } catch { showIntro = reserveIntro() }
-  createApp(App, { showIntro }).use(router).mount('#app')
-}
-mountApp()
+createApp(App).use(router).mount('#app')

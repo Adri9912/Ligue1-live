@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, computed } from 'vue'
+import { onMounted, onUnmounted, computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { state, load, syncStatus, favoriteTeam, toggleTheme, syncTheme } from './state'
 import { account, syncAccount } from './account'
@@ -12,6 +12,8 @@ import DataControls from './components/DataControls.vue'
 import NavigationMenu from './components/NavigationMenu.vue'
 import SiteSearch from './components/SiteSearch.vue'
 import InstallInvitation from './components/InstallInvitation.vue'
+const BreakUiToggle = import.meta.env.DEV ? defineAsyncComponent(() => import('./dev/BreakUiToggle.vue')) : null
+const devViewKey = ref(0)
 const route = useRoute()
 const isInformation = computed(() => route.meta.information === true || route.meta.account === true)
 const isHome = computed(() => route.path === '/')
@@ -93,7 +95,6 @@ onUnmounted(() => {
     <span class="ambient-orb ambient-orb-a"></span>
     <span class="ambient-orb ambient-orb-b"></span>
     <span class="ambient-orb ambient-orb-c"></span>
-    <span class="ambient-grid"></span>
   </div>
   <header class="site-header"><div class="header-inner"><RouterLink to="/" class="brand" aria-label="Ligue 1 Live, accueil"><span class="brand-symbol" aria-hidden="true">L1</span><span>LIGUE 1 <b>LIVE<span class="brand-dot">.</span></b></span></RouterLink><nav class="desktop-nav" aria-label="Navigation principale"><RouterLink v-for="link in primaryLinks" :key="link.to" :to="link.to" :class="{ active: link.to === '/' ? route.path === '/' || route.path.startsWith('/matchs/') : (link.to === '/classement' ? route.path.startsWith('/classement') : route.path === link.to || link.to === '/clubs' && isClubs) }"><Icon :name="link.icon" :size="18" />{{ link.label }}</RouterLink><SiteSearch /></nav><div class="header-actions"><RouterLink to="/actualites" class="icon-button mobile-news-link" aria-label="Actualités" title="Actualités"><Icon name="news" :size="21" /></RouterLink><span class="season-pill">{{ isRetro ? 'LES ARCHIVES' : `SAISON ${seasonLabel}` }}</span><button v-if="favoriteTeam" class="icon-button favorite-crest-button" :aria-label="`Changer mon équipe favorite : ${favoriteTeam.name}`" :title="`Mon club : ${favoriteTeam.name} · Changer de club`" @click="state.pickerOpen = true"><img v-if="favoriteTeam.logo" :src="favoriteTeam.logo" :crossorigin="favoriteTeam.logo.startsWith('https://highlightly.net/') ? 'anonymous' : undefined" width="28" height="28" decoding="async" referrerpolicy="no-referrer" alt="" /><Icon v-else name="heart" :size="24" /></button><RouterLink v-if="account.enabled" :to="account.user ? '/mon-compte' : '/connexion'" class="header-account-link" :class="{ active: route.meta.account }" :aria-label="account.user ? 'Mon compte' : 'Se connecter ou créer un compte'"><Icon name="user" :size="17" /><span>{{ account.user ? 'Mon compte' : 'Connexion' }}</span></RouterLink><button class="icon-button theme-button" :aria-label="state.theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'" :title="state.theme === 'dark' ? 'Passer au mode clair' : 'Passer au mode sombre'" @click="toggleTheme"><Icon :name="state.theme === 'dark' ? 'sun' : 'moon'" /></button><NavigationMenu :links="links" /></div></div><span class="scroll-progress" aria-hidden="true"></span></header>
   <main id="main" class="shell" tabindex="-1">
@@ -103,13 +104,14 @@ onUnmounted(() => {
     <div v-if="state.storageError" class="alert warning" role="status">{{ state.storageError }}</div>
     <div v-if="state.error && !isRetro && !isInformation" class="alert error" role="alert"><div><strong>Le chargement n’a pas abouti.</strong><p>{{ state.error }}</p></div><button class="button" :disabled="state.refreshing || state.refreshMode === 'pause'" @click="load({ manual: true })">{{ state.refreshing ? 'Chargement…' : 'Réessayer' }}</button></div>
     <div v-if="state.loading && !isRetro && !isInformation" class="loading-state initial-loading-state" role="status"><span class="loader"></span><h1>On prépare le terrain…</h1><p>Chargement des rencontres et du classement.</p></div>
-    <RouterView v-else-if="state.mode || isRetro || isInformation" />
+    <RouterView v-else-if="state.mode || isRetro || isInformation" :key="BreakUiToggle ? devViewKey : undefined" />
     <div v-else-if="state.error" class="empty panel"><Icon name="ball" :size="44" /><h1>Les données ne sont pas encore accessibles</h1><p>Vérifiez la clé et la saison dans le fichier .env du serveur. Aucune donnée fictive ne remplace silencieusement l’API.</p></div>
     <footer class="site-footer"><span class="league-footer-mark" role="img" aria-label="Logo de la Ligue 1"></span><RouterLink to="/" class="footer-brand">LIGUE 1 LIVE<span>·</span></RouterLink><p>Le championnat, au plus près.</p><span>{{ route.path === '/actualites' ? 'Actualités : Maxifoot · Projet indépendant' : isClubs ? 'Palmarès : LFP · Projet indépendant' : isRetro ? 'Archives : API-Football · Projet indépendant' : state.mode === 'demo' ? 'Démonstration · Projet indépendant' : `Données : ${state.source === 'highlightly' ? 'Highlightly' : 'API-Football'} · Projet indépendant` }}</span><nav class="footer-links" aria-label="Informations sur le site"><RouterLink to="/a-propos">À propos</RouterLink><span aria-hidden="true">·</span><RouterLink to="/contact">Contact</RouterLink></nav></footer>
   </main>
   <nav class="mobile-nav" aria-label="Navigation mobile"><RouterLink v-for="link in mobileLinks" :key="link.to" :to="link.to" :class="{ active: link.to === '/' ? route.path === '/' || route.path.startsWith('/matchs/') : (link.to === '/classement' ? route.path.startsWith('/classement') : route.path === link.to || link.to === '/clubs' && isClubs) }"><Icon :name="link.icon" :size="21" /><span>{{ link.label }}</span></RouterLink><SiteSearch mobile /></nav>
   <TeamPicker /><AlertToasts />
   <InstallInvitation />
+  <BreakUiToggle v-if="BreakUiToggle" @remount="devViewKey++" />
 </template>
 
 <style scoped>

@@ -303,10 +303,11 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
       <section class="panel editorial-standings" aria-label="Classement Ligue 1 Top 8">
         <div class="eds-head">
           <h2>Classement · Top 8</h2>
-          <RouterLink to="/classement" class="editorial-see-all">Complet ({{ state.standings.length || 18 }}) <Icon name="arrow" :size="14" /></RouterLink>
+          <RouterLink to="/classement" class="editorial-see-all">Complet{{ state.standings.length ? ` (${state.standings.length})` : '' }} <Icon name="arrow" :size="14" /></RouterLink>
         </div>
-        <StandingsTable :rows="state.standings.slice(0, 8)" compact editorial show-form />
-        <div class="eds-legend" aria-label="Repères européens">
+        <StandingsTable v-if="state.standings.length" :rows="state.standings.slice(0, 8)" compact editorial show-form />
+        <div v-else class="empty eds-empty"><p>Le classement de cette saison n’est pas encore disponible.</p></div>
+        <div v-if="state.standings.length" class="eds-legend" aria-label="Repères européens">
           <span v-for="[zone, pos, lbl] in editorialZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
         </div>
       </section>
@@ -362,7 +363,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
       <section class="panel favorite-panel">
         <div class="aside-heading"><h3>Mon équipe</h3><Icon name="heart" :size="17" /></div>
         <template v-if="favoriteTeam">
-          <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} points` : 'Votre club favori' }}</span></div></div>
+          <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} point${favoriteRank.points > 1 ? 's' : ''}` : 'Votre club favori' }}</span></div></div>
           <p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p>
           <RouterLink v-if="nextFavorite" :to="matchPath(nextFavorite)" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
           <p v-else class="muted">Aucun prochain match disponible.</p>

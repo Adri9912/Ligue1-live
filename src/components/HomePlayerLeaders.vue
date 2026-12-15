@@ -34,7 +34,7 @@ watch(() => state.refreshSerial, () => loadLeaders({ manual: state.lastRefreshWa
           <RouterLink :to="clubPath(player.team)" class="home-leader">
             <span class="home-leader-rank">{{ index + 1 }}</span><Badge :team="player.team" size="small" />
             <span class="home-leader-name"><strong>{{ player.name }}</strong><span>{{ player.team.name }}</span></span>
-            <span class="home-leader-value"><b>{{ scorers ? player.goals : player.assists }}</b><small>{{ scorers ? 'buts' : 'passes' }}</small></span>
+            <span class="home-leader-value"><b>{{ scorers ? player.goals : player.assists }}</b><small>{{ scorers ? (player.goals > 1 ? 'buts' : 'but') : (player.assists > 1 ? 'passes' : 'passe') }}</small></span>
           </RouterLink>
         </li>
       </ol>

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, state, chooseFavorite, isLive, isFinished, isUpcoming, day, time } from '../state'
 import { resolveClubId, clubPath, clubAccent } from '../slugs.js'
 import { setHeadMeta } from '../head.js'
+import { shareLink } from '../share.js'
 import { useSlidingIndicator } from '../useMotionEffects.js'
 import Badge from '../components/Badge.vue'
 import Icon from '../components/Icon.vue'
@@ -28,6 +29,55 @@ const activeTab = ref('matchs')
 const showAllUpcoming = ref(false)
 const showAllResults = ref(false)
 const clubTabsRef = ref(null)
+const shareStatus = ref('idle')
+let shareTimer = null
+let shareToken = 0
+
+const shareConfirmed = computed(() => shareStatus.value === 'shared' || shareStatus.value === 'copied')
+const shareLabel = computed(() => {
+  if (shareStatus.value === 'shared') return 'Partagé'
+  if (shareStatus.value === 'copied') return 'Lien copié'
+  if (shareStatus.value === 'unsupported') return 'Partage indisponible'
+  return 'Partager'
+})
+const shareLiveMessage = computed(() => {
+  if (shareStatus.value === 'shared') return 'Lien du club partagé.'
+  if (shareStatus.value === 'copied') return 'Lien du club copié.'
+  if (shareStatus.value === 'unsupported') return 'Le partage n’est pas disponible sur cet appareil.'
+  return ''
+})
+
+function resetShareFeedback() {
+  shareToken++
+  if (shareTimer) {
+    clearTimeout(shareTimer)
+    shareTimer = null
+  }
+  shareStatus.value = 'idle'
+}
+
+async function onShareClub() {
+  const currentTeam = team.value
+  if (!currentTeam || typeof window === 'undefined') return
+  const token = ++shareToken
+  const clubName = clubInfo.value?.fullName || currentTeam.name
+  const result = await shareLink({
+    title: `${clubName} · Ligue 1 Live`,
+    text: `Matchs, effectif et classement de ${clubName} en Ligue 1.`,
+    url: `${window.location.origin}${clubPath(currentTeam)}`,
+  })
+  if (token !== shareToken || result.status === 'cancelled') return
+  if (shareTimer) {
+    clearTimeout(shareTimer)
+    shareTimer = null
+  }
+  shareStatus.value = result.status
+  shareTimer = setTimeout(() => {
+    if (token !== shareToken) return
+    shareStatus.value = 'idle'
+    shareTimer = null
+  }, 2500)
+}
 
 const hasSlug = computed(() => Boolean(route.params.slug))
 const awaitingTeams = computed(() => hasSlug.value && state.loading && !state.teams.length)
@@ -127,6 +177,7 @@ watch(selected, () => {
   showAllUpcoming.value = false
   showAllResults.value = false
   activePlayer.value = null
+  resetShareFeedback()
   load()
 }, { immediate: true })
 
@@ -172,6 +223,7 @@ watch(team, (currentTeam) => {
 
 onUnmounted(() => {
   version++
+  resetShareFeedback()
   if (typeof document !== 'undefined') {
     document.documentElement.style.removeProperty('--scene-home')
     document.documentElement.style.removeProperty('--scene-away')
@@ -291,6 +343,17 @@ onUnmounted(() => {
               >
                 <Icon name="heart" :size="16" />Mon club favori
               </button>
+              <button
+                type="button"
+                class="share-button club-hero-share"
+                :class="{ 'is-confirmed': shareConfirmed, 'is-unsupported': shareStatus === 'unsupported' }"
+                :aria-label="`Partager la fiche de ${clubInfo.fullName || team.name}`"
+                @click="onShareClub"
+              >
+                <Icon :name="shareConfirmed ? 'check' : 'share'" :size="16" />
+                <span>{{ shareLabel }}</span>
+              </button>
+              <span class="sr-only" aria-live="polite">{{ shareLiveMessage }}</span>
             </div>
           </div>
 
@@ -354,7 +417,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-if="activeTab === 'matchs'" id="club-panel-matchs" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-matchs" tabindex="0">
+      <div v-show="activeTab === 'matchs'" :hidden="activeTab !== 'matchs'" id="club-panel-matchs" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-matchs" tabindex="0">
         <ClubNotifications v-if="state.favorite === team.id" :team="team" />
 
         <div v-if="rank" class="team-metrics">
@@ -417,7 +480,7 @@ onUnmounted(() => {
         </section>
       </div>
 
-      <div v-else-if="activeTab === 'effectif'" id="club-panel-effectif" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-effectif" tabindex="0">
+      <div v-show="activeTab === 'effectif'" :hidden="activeTab !== 'effectif'" id="club-panel-effectif" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-effectif" tabindex="0">
         <div v-if="loading && !result" class="loading-state panel" role="status">
           <span class="loader"></span>
           <h2>Chargement de l’effectif…</h2>
@@ -442,7 +505,7 @@ onUnmounted(() => {
             <div class="panel-title">
               <div>
                 <h2>L’effectif actuel</h2>
-                <p class="muted small-text">Saison {{ seasonLabel }} · {{ result.squad.length ? `${result.squad.length} joueurs transmis` : 'Effectif indisponible' }}</p>
+                <p class="muted small-text">Saison {{ seasonLabel }} · {{ result.squad.length ? `${result.squad.length} joueur${result.squad.length > 1 ? 's' : ''} transmis` : 'Effectif indisponible' }}</p>
               </div>
               <span class="data-pill">{{ result.squad.length ? 'DES GARDIENS AUX ATTAQUANTS' : 'INDISPONIBLE' }}</span>
             </div>
@@ -490,7 +553,7 @@ onUnmounted(() => {
         </template>
       </div>
 
-      <div v-else id="club-panel-infos" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-infos" tabindex="0">
+      <div v-show="activeTab === 'infos'" :hidden="activeTab !== 'infos'" id="club-panel-infos" class="club-tab-panel" role="tabpanel" aria-labelledby="club-tab-infos" tabindex="0">
         <div v-if="loading && !result" class="loading-state panel" role="status">
           <span class="loader"></span>
           <h2>Chargement du palmarès…</h2>

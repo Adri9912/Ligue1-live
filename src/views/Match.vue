@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, state, isLive, isUpcoming, statusLabel, day, time } from '../state'
 import { resolveMatchId, matchPath, clubPath, clubAccent } from '../slugs.js'
 import { setHeadMeta } from '../head.js'
+import { shareLink } from '../share.js'
 import { useSlidingIndicator } from '../useMotionEffects.js'
 import Badge from '../components/Badge.vue'
 import Icon from '../components/Icon.vue'
@@ -19,6 +20,57 @@ const loading = ref(false)
 const error = ref('')
 const tab = ref('events')
 const detailTabsRef = ref(null)
+const shareStatus = ref('idle')
+let tabInitialized = false
+let shareTimer = null
+let shareToken = 0
+
+const shareConfirmed = computed(() => shareStatus.value === 'shared' || shareStatus.value === 'copied')
+const shareLabel = computed(() => {
+  if (shareStatus.value === 'shared') return 'Partagé'
+  if (shareStatus.value === 'copied') return 'Lien copié'
+  if (shareStatus.value === 'unsupported') return 'Partage indisponible'
+  return 'Partager'
+})
+const shareLiveMessage = computed(() => {
+  if (shareStatus.value === 'shared') return 'Lien du match partagé.'
+  if (shareStatus.value === 'copied') return 'Lien du match copié.'
+  if (shareStatus.value === 'unsupported') return 'Le partage n’est pas disponible sur cet appareil.'
+  return ''
+})
+
+function resetShareFeedback() {
+  shareToken++
+  if (shareTimer) {
+    clearTimeout(shareTimer)
+    shareTimer = null
+  }
+  shareStatus.value = 'idle'
+}
+
+async function onShareMatch() {
+  const fixture = detail.value?.fixture
+  if (!fixture || typeof window === 'undefined') return
+  const token = ++shareToken
+  const hasScore = Number.isInteger(fixture.homeGoals) && Number.isInteger(fixture.awayGoals)
+  const scorePart = hasScore ? ` (${fixture.homeGoals}–${fixture.awayGoals})` : ''
+  const result = await shareLink({
+    title: `${fixture.home.name} – ${fixture.away.name}${scorePart} · Ligue 1 Live`,
+    text: `Suivre ${fixture.home.name} – ${fixture.away.name} en Ligue 1 (Journée ${fixture.round || '—'}).`,
+    url: `${window.location.origin}${matchPath(fixture)}`,
+  })
+  if (token !== shareToken || result.status === 'cancelled') return
+  if (shareTimer) {
+    clearTimeout(shareTimer)
+    shareTimer = null
+  }
+  shareStatus.value = result.status
+  shareTimer = setTimeout(() => {
+    if (token !== shareToken) return
+    shareStatus.value = 'idle'
+    shareTimer = null
+  }, 2500)
+}
 
 const matchId = computed(() => resolveMatchId(route.params.slug))
 const isNotFound = computed(() => !loading.value && (!matchId.value || (Boolean(error.value) && !detail.value)))
@@ -32,7 +84,7 @@ const matchThemeStyle = computed(() => {
   }
 })
 
-const detailTabs = ['events', 'stats', 'lineups']
+const detailTabs = ['events', 'stats', 'lineups', 'h2h']
 function onDetailTabKeydown(event) {
   const index = detailTabs.indexOf(tab.value)
   if (index < 0) return
@@ -73,6 +125,8 @@ async function loadDetail({ manual = false } = {}) {
 watch(matchId, () => {
   detail.value = null
   tab.value = 'events'
+  tabInitialized = false
+  resetShareFeedback()
   loadDetail()
 }, { immediate: true })
 
@@ -104,6 +158,10 @@ watch([detail, isNotFound, () => route.params.slug, () => route.fullPath], ([cur
 }, { immediate: true, flush: 'post' })
 
 watch(() => detail.value?.fixture, (fixture) => {
+  if (fixture && !tabInitialized) {
+    tab.value = ['NS', 'TBD', 'PST'].includes(fixture.status) ? 'h2h' : 'events'
+    tabInitialized = true
+  }
   if (typeof document === 'undefined') return
   const rootStyle = document.documentElement.style
   if (!fixture) {
@@ -117,6 +175,7 @@ watch(() => detail.value?.fixture, (fixture) => {
 
 onUnmounted(() => {
   version++
+  resetShareFeedback()
   if (typeof document !== 'undefined') {
     document.documentElement.style.removeProperty('--scene-home')
     document.documentElement.style.removeProperty('--scene-away')
@@ -238,16 +297,27 @@ function eventLabel(e) {
           </RouterLink>
         </div>
 
-        <p class="scoreboard-venue">
-          <Icon name="pin" :size="15" />
-          <span :title="detail.fixture.venueSource === 'club' ? 'Stade du club recevant ; lieu de la rencontre non confirmé' : undefined">
-            {{ detail.fixture.venue || 'Stade non renseigné' }}
-          </span>
-        </p>
+        <div class="scoreboard-footer">
+          <p class="scoreboard-venue">
+            <Icon name="pin" :size="15" />
+            <span :title="detail.fixture.venueSource === 'club' ? 'Stade du club recevant ; lieu de la rencontre non confirmé' : undefined">
+              {{ detail.fixture.venue || 'Stade non renseigné' }}
+            </span>
+          </p>
+          <button
+            type="button"
+            class="share-button"
+            :class="{ 'is-confirmed': shareConfirmed, 'is-unsupported': shareStatus === 'unsupported' }"
+            :aria-label="`Partager la rencontre ${detail.fixture.home.name} – ${detail.fixture.away.name}`"
+            @click="onShareMatch"
+          >
+            <Icon :name="shareConfirmed ? 'check' : 'share'" :size="15" />
+            <span>{{ shareLabel }}</span>
+          </button>
+          <span class="sr-only" aria-live="polite">{{ shareLiveMessage }}</span>
+        </div>
       </div>
     </section>
-
-    <MatchPreview v-if="['NS', 'TBD', 'PST'].includes(detail.fixture.status)" :fixture="detail.fixture" />
 
     <section class="panel match-detail">
       <div class="detail-tabs-wrap">
@@ -295,10 +365,24 @@ function eventLabel(e) {
           >
             Compositions
           </button>
+          <button
+            id="match-tab-h2h"
+            type="button"
+            role="tab"
+            data-tab="h2h"
+            :class="{ active: tab === 'h2h' }"
+            :aria-selected="tab === 'h2h'"
+            aria-controls="match-panel-h2h"
+            :tabindex="tab === 'h2h' ? 0 : -1"
+            @click="tab = 'h2h'"
+            @keydown="onDetailTabKeydown"
+          >
+            Face-à-face
+          </button>
         </div>
       </div>
 
-      <div v-if="tab === 'events'" id="match-panel-events" class="event-list" role="tabpanel" aria-labelledby="match-tab-events" tabindex="0">
+      <div v-show="tab === 'events'" :hidden="tab !== 'events'" id="match-panel-events" class="event-list" role="tabpanel" aria-labelledby="match-tab-events" tabindex="0">
         <div
           v-for="(event, index) in detail.events"
           :key="index"
@@ -331,7 +415,7 @@ function eventLabel(e) {
         </div>
       </div>
 
-      <div v-else-if="tab === 'stats'" id="match-panel-stats" class="statistics" role="tabpanel" aria-labelledby="match-tab-stats" tabindex="0">
+      <div v-show="tab === 'stats'" :hidden="tab !== 'stats'" id="match-panel-stats" class="statistics" role="tabpanel" aria-labelledby="match-tab-stats" tabindex="0">
         <div v-if="detail.stats.length" class="stats-legend" aria-hidden="true">
           <span class="stats-legend-side is-home"><i class="stats-legend-dot"></i>{{ detail.fixture.home.name }}</span>
           <span class="stats-legend-side is-away">{{ detail.fixture.away.name }}<i class="stats-legend-dot"></i></span>
@@ -353,8 +437,12 @@ function eventLabel(e) {
         </div>
       </div>
 
-      <div v-else id="match-panel-lineups" class="match-lineups-panel" role="tabpanel" aria-labelledby="match-tab-lineups" tabindex="0">
-        <MatchLineups :key="detail.fixture.id" :fixture="detail.fixture" />
+      <div v-show="tab === 'lineups'" :hidden="tab !== 'lineups'" id="match-panel-lineups" class="match-lineups-panel" role="tabpanel" aria-labelledby="match-tab-lineups" tabindex="0">
+        <MatchLineups v-if="tab === 'lineups'" :key="detail.fixture.id" :fixture="detail.fixture" />
+      </div>
+
+      <div v-show="tab === 'h2h'" :hidden="tab !== 'h2h'" id="match-panel-h2h" class="match-h2h-panel" role="tabpanel" aria-labelledby="match-tab-h2h" tabindex="0">
+        <MatchPreview :fixture="detail.fixture" embedded />
       </div>
     </section>
 

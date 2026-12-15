@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { api, state, day, time } from '../state'
+import { clubPath } from '../slugs.js'
 import Badge from './Badge.vue'
 import Icon from './Icon.vue'
 const props = defineProps({ kind: { type: String, required: true } })
@@ -30,7 +31,7 @@ watch(() => state.refreshSerial, () => loadLeaders({ manual: state.lastRefreshWa
       <p v-if="result?.stale" class="home-leaders-cache">En cache · {{ day(result.fetchedAt, { month: 'short' }) }} à {{ time(result.fetchedAt) }}</p>
       <ol v-if="result?.players.length" class="home-leaders-list">
         <li v-for="(player, index) in result.players.slice(0, 3)" :key="player.id">
-          <RouterLink :to="`/equipes/${player.team.id}`" class="home-leader">
+          <RouterLink :to="clubPath(player.team)" class="home-leader">
             <span class="home-leader-rank">{{ index + 1 }}</span><Badge :team="player.team" size="small" />
             <span class="home-leader-name"><strong>{{ player.name }}</strong><span>{{ player.team.name }}</span></span>
             <span class="home-leader-value"><b>{{ scorers ? player.goals : player.assists }}</b><small>{{ scorers ? 'buts' : 'passes' }}</small></span>

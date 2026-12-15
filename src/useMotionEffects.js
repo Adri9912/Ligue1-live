@@ -139,12 +139,24 @@ export function useSlidingIndicator(containerRef, activeSelector, watchDeps) {
     }
   }
 
+  watch(
+    containerRef,
+    (el) => {
+      observer?.disconnect()
+      observer = null
+      if (el) {
+        if (typeof ResizeObserver !== 'undefined') {
+          observer = new ResizeObserver(measure)
+          observer.observe(el)
+        }
+        nextTick(measure)
+      }
+    },
+    { immediate: true, flush: 'post' },
+  )
+
   onMounted(() => {
     nextTick(measure)
-    if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
-      observer = new ResizeObserver(measure)
-      observer.observe(containerRef.value)
-    }
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       document.fonts.ready.then(() => {
         if (!unmounted) measure()

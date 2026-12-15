@@ -9,6 +9,7 @@ Route::get('/assets/{file}', function (string $file) {
     $path=base_path('dist/assets/'.$file);abort_unless(is_file($path),404);
     return response()->file($path,['Content-Type'=>$types[$extension],'Cache-Control'=>'public, max-age=31536000, immutable','X-Content-Type-Options'=>'nosniff']);
 })->where('file','[A-Za-z0-9_-]+\.[A-Za-z0-9]+');
+Route::get('/equipes/{slug}', fn (string $slug) => redirect('/clubs/' . $slug, 301))->where('slug', '[A-Za-z0-9-]+');
 Route::fallback(function(Request $request) {
     abort_if($request->is('api','api/*') || str_contains($request->path(),'.'),404);
     $index=base_path('dist/index.html');abort_unless(is_file($index),503,'Compilez l’interface avec npm run build.');

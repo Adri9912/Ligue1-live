@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, onUnmounted } from 'vue'
 import { api, state, day, time } from '../state'
+import { matchPath } from '../slugs.js'
 import LineupPitch from './LineupPitch.vue'
 import Icon from './Icon.vue'
 const props=defineProps({clubId:{type:Number,required:true},squad:{type:Array,default:()=>[]}})
@@ -28,7 +29,7 @@ onUnmounted(()=>version++)
  <div v-if="loading" class="lineup-loading" role="status"><span class="loader"></span><p>Recherche parmi les matchs les plus récents…</p></div>
  <div v-else-if="error" class="club-empty-note" role="alert"><p>{{ error }}</p><button class="button" :disabled="state.refreshMode==='pause'" @click="load(true)">Charger la composition</button></div>
  <template v-else-if="result">
-  <template v-if="result.lineup"><div class="lineup-match-info"><span>J{{ result.lineup.match.round }} · {{ day(result.lineup.match.date,{year:'numeric'}) }}</span><strong>{{ result.lineup.match.home.name }} {{ result.lineup.match.homeGoals }}–{{ result.lineup.match.awayGoals }} {{ result.lineup.match.away.name }}</strong><RouterLink :to="`/matchs/${result.lineup.match.id}`">Voir le match <Icon name="arrow" :size="13" /></RouterLink></div>
+  <template v-if="result.lineup"><div class="lineup-match-info"><span>J{{ result.lineup.match.round }} · {{ day(result.lineup.match.date,{year:'numeric'}) }}</span><strong>{{ result.lineup.match.home.name }} {{ result.lineup.match.homeGoals }}–{{ result.lineup.match.awayGoals }} {{ result.lineup.match.away.name }}</strong><RouterLink :to="matchPath(result.lineup.match)">Voir le match <Icon name="arrow" :size="13" /></RouterLink></div>
   <LineupPitch :lineup="result.lineup" :squad="squad" @player="emit('player',$event)" />
   <p class="players-footnote">Gardien en bas. Les portraits et fiches sont reliés à l’effectif actuel uniquement lorsqu’une correspondance sûre est trouvée. Certains joueurs restent affichés sans portrait.</p></template>
   <div v-else class="club-empty-note"><p>{{ result.totalMatches ? `Aucune composition complète trouvée parmi les ${examined.length} matchs consultés.` : 'Ce club n’a pas encore de match terminé dans cette saison.' }}</p><button v-if="result.nextOffset!==null" class="button" :disabled="state.refreshMode==='pause'" @click="load(true,true)">Chercher dans les matchs précédents</button></div>

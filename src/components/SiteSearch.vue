@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { state, day, time, statusLabel } from '../state'
+import { clubPath, matchPath } from '../slugs.js'
 import { searchSite } from '../search.js'
 import Badge from './Badge.vue'
 import Icon from './Icon.vue'
@@ -43,8 +44,8 @@ function outside(event) {
 function submit() {
   const club = results.value.clubs[0]
   const match = results.value.matches[0]
-  if (club) router.push(`/clubs/${club.id}`)
-  else if (match) router.push(`/matchs/${match.id}`)
+  if (club) router.push(clubPath(club))
+  else if (match) router.push(matchPath(match))
   else return
   close()
 }
@@ -68,8 +69,8 @@ onBeforeUnmount(closed)
     </form>
     <p class="site-search-status" role="status" aria-live="polite"><template v-if="state.loading">Les clubs et les matchs sont en cours de chargement…</template><template v-else-if="!hasQuery">Saisissez au moins deux caractères, par exemple Lyon ou Lyon Marseille.</template><template v-else-if="!resultCount">Aucun club ni match trouvé pour « {{ query.trim() }} ».</template><template v-else>{{ resultCount }} résultat{{ resultCount > 1 ? 's' : '' }} affiché{{ resultCount > 1 ? 's' : '' }}.</template></p>
     <div v-if="hasQuery" class="site-search-results">
-      <section v-if="results.clubs.length" :aria-labelledby="`${searchId}-clubs`"><h3 :id="`${searchId}-clubs`">Clubs</h3><ul><li v-for="club in results.clubs" :key="club.id"><RouterLink :to="`/clubs/${club.id}`" @click="close"><Badge :team="club" size="small" /><span><strong>{{ club.name }}</strong><small>Effectif, stade et palmarès</small></span><Icon name="arrow" :size="16" /></RouterLink></li></ul></section>
-      <section v-if="results.matches.length" :aria-labelledby="`${searchId}-matches`"><h3 :id="`${searchId}-matches`">Matchs</h3><ul><li v-for="match in results.matches" :key="match.id"><RouterLink :to="`/matchs/${match.id}`" @click="close"><Badge :team="match.home" size="small" /><span><strong>{{ match.home.name }} – {{ match.away.name }}</strong><small>{{ day(match.date, { month: 'short', year: 'numeric' }) }} · {{ time(match.date) }}<template v-if="statusLabel(match) !== time(match.date)"> · {{ statusLabel(match) }}</template></small></span><Icon name="arrow" :size="16" /></RouterLink></li></ul></section>
+      <section v-if="results.clubs.length" :aria-labelledby="`${searchId}-clubs`"><h3 :id="`${searchId}-clubs`">Clubs</h3><ul><li v-for="club in results.clubs" :key="club.id"><RouterLink :to="clubPath(club)" @click="close"><Badge :team="club" size="small" /><span><strong>{{ club.name }}</strong><small>Matchs, classement, effectif et palmarès</small></span><Icon name="arrow" :size="16" /></RouterLink></li></ul></section>
+      <section v-if="results.matches.length" :aria-labelledby="`${searchId}-matches`"><h3 :id="`${searchId}-matches`">Matchs</h3><ul><li v-for="match in results.matches" :key="match.id"><RouterLink :to="matchPath(match)" @click="close"><Badge :team="match.home" size="small" /><span><strong>{{ match.home.name }} – {{ match.away.name }}</strong><small>{{ day(match.date, { month: 'short', year: 'numeric' }) }} · {{ time(match.date) }}<template v-if="statusLabel(match) !== time(match.date)"> · {{ statusLabel(match) }}</template></small></span><Icon name="arrow" :size="16" /></RouterLink></li></ul></section>
     </div>
     <p v-if="state.error && !resultCount" class="site-search-unavailable">Les données sont actuellement indisponibles. Réessayez après le chargement des rencontres.</p>
   </dialog>

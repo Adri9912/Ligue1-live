@@ -1,3 +1,5 @@
+import { matchPath } from './slugs.js'
+
 // Calculs purs partagés par l’interface et les tests.
 export const liveStatuses = ['1H', '2H', 'HT', 'ET', 'BT', 'P', 'LIVE', 'INT']
 export const finishedStatuses = ['FT', 'AET', 'PEN', 'AWD', 'WO']
@@ -42,7 +44,7 @@ export function matchAlerts(previous, current, favoriteId, settings) {
     const before = previous.find(m => m.id === match.id)
     if (!before) continue // Pas de rattrapage des anciens événements au premier chargement.
     const score = `${match.home.code} ${match.homeGoals ?? '–'} – ${match.awayGoals ?? '–'} ${match.away.code}`
-    const base = { matchId: match.id, url: `/matchs/${match.id}`, body: score }
+    const base = { matchId: match.id, url: matchPath(match), body: score }
     const finished = !isFinished(before) && isFinished(match)
     if (settings.start && ['NS', 'TBD'].includes(before.status) && isLive(match)) alerts.push({ ...base, id: `${match.id}-start`, title: 'C’est parti !', type: 'start' })
     const goal = Number.isInteger(before.homeGoals) && Number.isInteger(before.awayGoals) && Number.isInteger(match.homeGoals) && Number.isInteger(match.awayGoals) && (match.homeGoals > before.homeGoals || match.awayGoals > before.awayGoals)

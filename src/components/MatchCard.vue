@@ -1,11 +1,12 @@
 <script setup>
 import { state, isLive, isFinished, statusLabel, day, dateKey } from '../state'
+import { matchPath } from '../slugs.js'
 import Badge from './Badge.vue'
 import Icon from './Icon.vue'
 defineProps({ match: { type: Object, required: true }, showDate: Boolean, archive: Boolean, horizontal: Boolean })
 </script>
 <template>
-  <component :is="archive ? 'article' : 'RouterLink'" :to="archive ? undefined : `/matchs/${match.id}`" class="match-card" :class="{ 'live-card': isLive(match), 'home-match-card': horizontal }">
+  <component :is="archive ? 'article' : 'RouterLink'" :to="archive ? undefined : matchPath(match)" class="match-card" :class="{ 'live-card': isLive(match), 'home-match-card': horizontal }">
     <span v-if="horizontal" class="card-glow" data-card-glow aria-hidden="true"></span>
     <div v-if="horizontal" class="fixture-row">
       <span class="row-status" :class="{ 'score-live': isLive(match) }"><span v-if="isLive(match)" class="live-dot" role="img" aria-label="Match en cours"></span>{{ statusLabel(match) }}</span>

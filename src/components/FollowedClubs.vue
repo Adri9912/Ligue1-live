@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { account, accountRequest } from '../account'
+import { clubPath } from '../slugs.js'
 import { state, chooseFavorite, isLive, isUpcoming, day, time } from '../state'
 import Badge from './Badge.vue'
 const selected = ref(''), newReminder = ref(true), busy = ref(false), error = ref('')
@@ -42,7 +43,7 @@ async function remove(team) {
       <p v-if="state.loading" class="small-text muted">Chargement des rencontres…</p>
       <p v-else-if="state.error" class="small-text muted">Rencontres indisponibles pour le moment. Votre suivi reste enregistré.</p>
       <p v-else-if="!current(team)" class="small-text muted">Choix conservé · club absent des données de Ligue 1 actuellement reçues.</p>
-      <RouterLink v-else :to="`/equipes/${team.providerId}`" class="text-button">{{ next(team) ? `${next(team).home.name} – ${next(team).away.name} · ${day(next(team).date, { month: 'short' })} à ${time(next(team).date)}` : 'Voir les matchs et résultats' }}</RouterLink>
+      <RouterLink v-else :to="clubPath({ id: team.providerId, name: team.name })" class="text-button">{{ next(team) ? `${next(team).home.name} – ${next(team).away.name} · ${day(next(team).date, { month: 'short' })} à ${time(next(team).date)}` : 'Voir les matchs et résultats' }}</RouterLink>
       <label v-if="account.following.remindersAvailable" class="reminder-choice"><input type="checkbox" :checked="team.remindersEnabled" :disabled="busy" @change="setReminder(team, $event)" /><span><strong>Rappels par e-mail {{ team.remindersEnabled ? (account.user?.email_verified_at ? 'activés' : 'en attente') : 'désactivés' }}</strong><small>Un e-mail 2 h avant chaque match</small></span></label>
       <p v-if="account.following.remindersAvailable && team.remindersEnabled && !account.user?.email_verified_at" class="small-text muted">Votre choix est enregistré. Vérifiez votre adresse dans <RouterLink to="/mon-compte" class="text-button">Mon compte</RouterLink> pour recevoir les rappels.</p>
       <div class="followed-actions"><button v-if="!primary(team) && current(team)" class="text-button" :disabled="busy || state.favoriteSaving" @click="chooseFavorite(team.providerId)">Définir comme principale</button><button class="text-button" :disabled="busy || state.favoriteSaving" @click="remove(team)">Ne plus suivre</button></div>

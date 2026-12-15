@@ -73,7 +73,7 @@ test('notifications système : autorisation, début/but/fin, dédoublonnage et r
     await observeMatches([goal], 1, 'demo')
     await observeMatches([finished], 1, 'demo')
     assert.equal(delivered.length, 3)
-    assert.ok(delivered.every(item => item.title.startsWith('[Démo] ') && item.data.url === '/matchs/50'))
+    assert.ok(delivered.every(item => item.title.startsWith('[Démo] ') && item.data.url === '/matchs/club-a-club-b-50'))
     assert.equal(new Set(delivered.map(item => item.tag)).size, 3)
     broken = true
     await testAlert(home, false)

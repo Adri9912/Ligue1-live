@@ -25,14 +25,14 @@ const router = createRouter({
     { path: '/classement', component: Standings, meta: { title: 'Classement' } },
     { path: '/classement/:kind(attaques|defenses)', component: Standings, meta: { title: 'Classement des équipes' } },
     { path: '/classement/:kind(buteurs|passeurs)', component: Standings, meta: { title: 'Classement des joueurs' } },
-    { path: '/clubs/:id(\\d+)?', component: Clubs, meta: { title: 'Clubs' } },
+    { path: '/clubs/:slug([a-z0-9-]+)?', component: Clubs, meta: { title: 'Clubs' } },
     { path: '/a-propos', component: Information, meta: { title: 'À propos', information: true } },
     { path: '/contact', component: Information, meta: { title: 'Contact', information: true } },
     { path: '/statistiques', component: Statistics, meta: { title: 'Statistiques' } },
     { path: '/retro', component: Retro, meta: { title: 'Rétro' } },
     { path: '/mon-equipe', component: Team, meta: { title: 'Mon équipe' } },
-    { path: '/equipes/:id(\\d+)', component: Team, meta: { title: 'Équipe' } },
-    { path: '/matchs/:id(\\d+)', component: Match, meta: { title: 'Match' } },
+    { path: '/equipes/:slug([a-z0-9-]+)', redirect: to => `/clubs/${to.params.slug}` },
+    { path: '/matchs/:slug([a-z0-9-]+)', component: Match, meta: { title: 'Match' } },
     { path: '/:pathMatch(.*)*', component: NotFound, meta: { title: 'Page introuvable' } },
   ],
   scrollBehavior: (to, from, savedPosition) => savedPosition || { top: 0 },
@@ -54,8 +54,10 @@ router.beforeResolve((to, from) => {
     }))
   })
 })
-router.afterEach(to => {
-  document.title = `${to.meta.title} · Ligue 1 Live`
+router.afterEach((to, _from, failure) => {
+  if (!failure) {
+    document.title = `${to.meta.title} · Ligue 1 Live`
+  }
   if (finishViewTransition) {
     const done = finishViewTransition
     finishViewTransition = null

@@ -1,5 +1,6 @@
 <script setup>
 import { account } from '../account'
+import { clubAccent, matchPath } from '../slugs.js'
 import { ref, computed, watch, toRefs, onMounted, onUnmounted } from 'vue'
 import { filterRoundMatches } from '../teamMatches.js'
 import { featuredMatches } from '../featuredMatch.js'
@@ -102,12 +103,6 @@ const editorialZones = [
   ['europa', '5', 'Europa'],
   ['conference', '6', 'Conférence'],
 ]
-const clubColors = {
-  PSG: '#183b68', OM: '#009bd7', ASM: '#cf2438', LOSC: '#c52c48', OL: '#264da0',
-  RCL: '#b78215', RCSA: '#2780bd', OGCN: '#b52e36', SRFC: '#bd2939', TFC: '#7151a1',
-  SB29: '#c33b45', FCL: '#dd7838', FCN: '#c9a612', AJA: '#3172a3', PFC: '#30496b',
-  HAC: '#4195b6', SCO: '#5c6471', FCM: '#8d3047',
-}
 const clubShortNames = {
   PSG: 'Paris', OM: 'Marseille', ASM: 'Monaco', LOSC: 'Lille', OL: 'Lyon',
   RCL: 'Lens', RCSA: 'Strasbourg', OGCN: 'Nice', SRFC: 'Rennes', TFC: 'Toulouse',
@@ -130,16 +125,11 @@ const heroTitle = computed(() => {
   if (!heroMatch.value) return 'Le championnat au plus près.'
   return `${shortClub(heroMatch.value.home)} — ${shortClub(heroMatch.value.away)}`
 })
-function clubGlow(team, fallback) {
-  if (!team) return fallback
-  if (team.color && team.color !== '#365d88') return team.color
-  return clubColors[team.code] || team.color || fallback
-}
 const heroBackdropStyle = computed(() => {
   if (!heroMatch.value) return {}
   return {
-    '--hero-home': clubGlow(heroMatch.value.home, '#0047ff'),
-    '--hero-away': clubGlow(heroMatch.value.away, '#183b68'),
+    '--hero-home': clubAccent(heroMatch.value.home, '#0047ff'),
+    '--hero-away': clubAccent(heroMatch.value.away, '#183b68'),
   }
 })
 watch(heroMatch, (match) => {
@@ -150,8 +140,8 @@ watch(heroMatch, (match) => {
     rootStyle.removeProperty('--scene-away')
     return
   }
-  rootStyle.setProperty('--scene-home', clubGlow(match.home, '#0047ff'))
-  rootStyle.setProperty('--scene-away', clubGlow(match.away, '#0ea5e9'))
+  rootStyle.setProperty('--scene-home', clubAccent(match.home, '#0047ff'))
+  rootStyle.setProperty('--scene-away', clubAccent(match.away, '#0ea5e9'))
 }, { immediate: true })
 function showAllMatches() { filter.value = 'all'; selectedTeam.value = ''; round.value = currentRound.value; followCurrentRound.value = true; document.getElementById('rencontres')?.focus({ preventScroll: true }) }
 function changeRound(delta) { const index = rounds.value.indexOf(Number(round.value)); if (rounds.value[index + delta]) { round.value = rounds.value[index + delta]; selectRound() } }
@@ -169,7 +159,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
             <RouterLink
               v-for="m in roundMatches"
               :key="`${copy}-${m.id}`"
-              :to="`/matchs/${m.id}`"
+              :to="matchPath(m)"
               class="ticker-chip"
               :class="{ 'is-live': isLive(m), 'is-finished': isFinished(m) }"
               :tabindex="copy === 2 ? -1 : undefined"
@@ -275,7 +265,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
                   </span>
                   <span class="cartouche-side away"><strong>{{ heroMatch.away.name }}</strong><Badge :team="heroMatch.away" size="medium" /></span>
                 </div>
-                <RouterLink :to="`/matchs/${heroMatch.id}`" class="button primary cartouche-cta">Voir le match <Icon name="arrow" :size="15" /></RouterLink>
+                <RouterLink :to="matchPath(heroMatch)" class="button primary cartouche-cta">Voir le match <Icon name="arrow" :size="15" /></RouterLink>
               </div>
               <p v-if="featured.reason" class="cartouche-reason"><strong>Pourquoi ce match :</strong> {{ featured.reason }}</p>
             </div>
@@ -374,7 +364,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
         <template v-if="favoriteTeam">
           <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} points` : 'Votre club favori' }}</span></div></div>
           <p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p>
-          <RouterLink v-if="nextFavorite" :to="`/matchs/${nextFavorite.id}`" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
+          <RouterLink v-if="nextFavorite" :to="matchPath(nextFavorite)" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
           <p v-else class="muted">Aucun prochain match disponible.</p>
           <RouterLink to="/mon-equipe" class="button full">Suivre mon équipe <Icon name="arrow" :size="15" /></RouterLink>
           <button class="text-button small-text" @click="state.pickerOpen = true">Changer d’équipe</button>

@@ -2,16 +2,18 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111d30" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#f4f3ef" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="description" content="Votre rendez-vous Ligue 1 : matchs, résultats, classement et suivi de votre équipe favorite." />
     <title>Ligue 1 Live — Au cœur du jeu</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Ligue 1 Live" />
-    <script>let t='auto';try{t=localStorage.getItem('l1-theme')||'auto'}catch{}document.documentElement.dataset.theme=t==='light'||t==='dark'?t:(new Date().getHours()>=8&&new Date().getHours()<18?'light':'dark')</script>
+    <script>let t='auto';try{t=localStorage.getItem('l1-theme')||'auto'}catch{}const r=t==='light'||t==='dark'?t:(new Date().getHours()>=8&&new Date().getHours()<18?'light':'dark');document.documentElement.dataset.theme=r;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',r==='dark'?'#080d16':'#f4f3ef')</script>
   </head>
   <body><div id="app"></div><script type="module" src="/src/main.js"></script></body>
 </html>

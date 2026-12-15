@@ -2,14 +2,16 @@
 import { account } from '../account'
 import { ref, computed, watch, toRefs, onMounted, onUnmounted } from 'vue'
 import { filterRoundMatches } from '../teamMatches.js'
-import { featuredMatch } from '../featuredMatch.js'
-import { state, currentRound, isLive, isFinished, isUpcoming, favoriteTeam, day, dateKey, time } from '../state'
+import { featuredMatches } from '../featuredMatch.js'
+import { useHeroParallax, useSlidingIndicator, useCardGlow } from '../useMotionEffects.js'
+import { state, currentRound, isLive, isFinished, isUpcoming, statusLabel, favoriteTeam, day, dateKey, time } from '../state'
 import MatchCard from '../components/MatchCard.vue'
 import StandingsTable from '../components/StandingsTable.vue'
 import Badge from '../components/Badge.vue'
 import Icon from '../components/Icon.vue'
 import HomePlayerLeaders from '../components/HomePlayerLeaders.vue'
 import NewsFeed from '../components/NewsFeed.vue'
+import DataControls from '../components/DataControls.vue'
 const { filter, round, selectedTeam, followCurrentRound } = toRefs(state.matchFilters)
 watch(currentRound, value => {
   if (followCurrentRound.value) {
@@ -20,6 +22,7 @@ watch(currentRound, value => {
 function selectRound() { followCurrentRound.value = Number(round.value) === currentRound.value; filter.value = 'all' }
 const rounds = computed(() => [...new Set(state.matches.map(m => m.round).filter(Boolean))].sort((a, b) => a - b))
 const roundMatches = computed(() => state.matches.filter(m => m.round === Number(round.value)))
+const roundLiveCount = computed(() => roundMatches.value.filter(isLive).length)
 const clubMatches = computed(() => filterRoundMatches(state.matches, { round: round.value, teamId: selectedTeam.value }))
 const liveCount = computed(() => clubMatches.value.filter(isLive).length)
 const clubOptions = computed(() => [...state.teams].sort((a, b) => a.name.localeCompare(b.name, 'fr')))
@@ -29,18 +32,369 @@ const nextFavorite = computed(() => [...state.matches].filter(m => [m.home.id, m
 const favoriteRank = computed(() => state.standings.find(s => s.team.id === state.favorite))
 const now = ref(Date.now())
 let clock
-onMounted(() => { clock = setInterval(() => { now.value = Date.now() }, 60000) })
-onUnmounted(() => clearInterval(clock))
-const featured = computed(() => featuredMatch(state.matches, state.standings, state.favorite, now.value))
-const heroMatch = computed(() => featured.value?.match)
+let cycleTimer
+const heroPaused = ref(false)
+const heroManual = ref(false)
+const heroDeck = computed(() => featuredMatches(state.matches, state.standings, state.favorite, now.value, 4))
+const heroAutoCycling = computed(() => heroDeck.value.length > 1 && !heroPaused.value && !heroManual.value)
+const selectedHeroId = ref(null)
+const heroDirection = ref(1)
+const activeHeroIndex = computed(() => {
+  const idx = heroDeck.value.findIndex(item => item.match.id === selectedHeroId.value)
+  return idx >= 0 ? idx : 0
+})
+const featured = computed(() => heroDeck.value[activeHeroIndex.value] ?? null)
+const heroMatch = computed(() => featured.value?.match ?? null)
+function selectHeroMatch(matchId) {
+  heroManual.value = true
+  const nextIdx = heroDeck.value.findIndex(item => item.match.id === matchId)
+  if (nextIdx < 0 || nextIdx === activeHeroIndex.value) return
+  heroDirection.value = nextIdx > activeHeroIndex.value ? 1 : -1
+  selectedHeroId.value = matchId
+}
+function stepHero(delta, fromUser = true) {
+  if (fromUser) heroManual.value = true
+  if (heroDeck.value.length < 2) return
+  const nextIdx = (activeHeroIndex.value + delta + heroDeck.value.length) % heroDeck.value.length
+  heroDirection.value = delta >= 0 ? 1 : -1
+  selectedHeroId.value = heroDeck.value[nextIdx].match.id
+}
+onMounted(() => {
+  clock = setInterval(() => { now.value = Date.now() }, 60000)
+  if (typeof window !== 'undefined' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    cycleTimer = setInterval(() => {
+      if (heroAutoCycling.value && !document.hidden) stepHero(1, false)
+    }, 7000)
+  }
+})
+onUnmounted(() => {
+  clearInterval(clock)
+  clearInterval(cycleTimer)
+  if (typeof document !== 'undefined') {
+    document.documentElement.style.removeProperty('--scene-home')
+    document.documentElement.style.removeProperty('--scene-away')
+  }
+})
+const heroSection = ref(null)
+const heroSwitcherRef = ref(null)
+const filterTabsRef = ref(null)
+const matchesSectionRef = ref(null)
+useHeroParallax(heroSection)
+useSlidingIndicator(heroSwitcherRef, 'button.active', () => [activeHeroIndex.value, heroDeck.value.length])
+useSlidingIndicator(filterTabsRef, 'button.active', () => [filter.value, clubMatches.value.length, liveCount.value])
+useCardGlow(matchesSectionRef)
 const roundRange = computed(() => { if (!roundMatches.value.length) return ''; const dates = roundMatches.value.map(m => m.date).sort(); return `${day(dates[0], { month: 'short' })} — ${day(dates.at(-1), { month: 'short', year: 'numeric' })}` })
+const heroSeasonLabel = computed(() => state.season ? `${state.season}–${state.season + 1}` : '2026–2027')
+const heroRoundTitle = computed(() => { const n = Number(round.value); if (!Number.isFinite(n) || n <= 0) return 'En direct du championnat'; return n === 1 ? 'La 1re journée' : `La ${n}e journée` })
+const freshnessLabel = computed(() => {
+  if (state.mode === 'demo') return 'Mode démonstration'
+  const ts = state.matchesFetchedAt ?? state.fetchedAt
+  return ts ? `Mis à jour ${time(ts).replace(':', ' h ')}` : 'Données en ligne'
+})
+const cartoucheStatus = computed(() => {
+  if (!heroMatch.value) return ''
+  if (isLive(heroMatch.value)) return heroMatch.value.status === 'HT' ? 'MI-TEMPS' : heroMatch.value.elapsed ? `EN DIRECT · ${heroMatch.value.elapsed}′` : 'EN DIRECT'
+  return featured.value?.isToday ? 'MATCH DU JOUR' : 'PROCHAIN RENDEZ-VOUS'
+})
+const editorialZones = [
+  ['champions', '1–3', 'LDC'],
+  ['champions-qualifier', '4', 'Barr. LDC'],
+  ['europa', '5', 'Europa'],
+  ['conference', '6', 'Conférence'],
+]
+const clubColors = {
+  PSG: '#183b68', OM: '#009bd7', ASM: '#cf2438', LOSC: '#c52c48', OL: '#264da0',
+  RCL: '#b78215', RCSA: '#2780bd', OGCN: '#b52e36', SRFC: '#bd2939', TFC: '#7151a1',
+  SB29: '#c33b45', FCL: '#dd7838', FCN: '#c9a612', AJA: '#3172a3', PFC: '#30496b',
+  HAC: '#4195b6', SCO: '#5c6471', FCM: '#8d3047',
+}
+const clubShortNames = {
+  PSG: 'Paris', OM: 'Marseille', ASM: 'Monaco', LOSC: 'Lille', OL: 'Lyon',
+  RCL: 'Lens', RCSA: 'Strasbourg', OGCN: 'Nice', SRFC: 'Rennes', TFC: 'Toulouse',
+  SB29: 'Brest', FCL: 'Lorient', FCN: 'Nantes', AJA: 'Auxerre', PFC: 'Paris FC',
+  HAC: 'Le Havre', SCO: 'Angers', FCM: 'Metz',
+}
+function shortClub(team) {
+  if (!team) return ''
+  return clubShortNames[team.code] || team.name
+}
+const heroSubtitle = computed(() => {
+  if (!heroMatch.value) return heroRoundTitle.value
+  const reason = featured.value?.reason || ''
+  if (/Classique/i.test(reason)) return `${heroRoundTitle.value} · Le Classique`
+  if (isLive(heroMatch.value)) return `${heroRoundTitle.value} · En direct`
+  if (featured.value?.isToday) return `${heroRoundTitle.value} · L’affiche du jour`
+  return `${heroRoundTitle.value} · Prochain choc`
+})
+const heroTitle = computed(() => {
+  if (!heroMatch.value) return 'Le championnat au plus près.'
+  return `${shortClub(heroMatch.value.home)} — ${shortClub(heroMatch.value.away)}`
+})
+function clubGlow(team, fallback) {
+  if (!team) return fallback
+  if (team.color && team.color !== '#365d88') return team.color
+  return clubColors[team.code] || team.color || fallback
+}
+const heroBackdropStyle = computed(() => {
+  if (!heroMatch.value) return {}
+  return {
+    '--hero-home': clubGlow(heroMatch.value.home, '#0047ff'),
+    '--hero-away': clubGlow(heroMatch.value.away, '#183b68'),
+  }
+})
+watch(heroMatch, (match) => {
+  if (typeof document === 'undefined') return
+  const rootStyle = document.documentElement.style
+  if (!match) {
+    rootStyle.removeProperty('--scene-home')
+    rootStyle.removeProperty('--scene-away')
+    return
+  }
+  rootStyle.setProperty('--scene-home', clubGlow(match.home, '#0047ff'))
+  rootStyle.setProperty('--scene-away', clubGlow(match.away, '#0ea5e9'))
+}, { immediate: true })
 function showAllMatches() { filter.value = 'all'; selectedTeam.value = ''; round.value = currentRound.value; followCurrentRound.value = true; document.getElementById('rencontres')?.focus({ preventScroll: true }) }
 function changeRound(delta) { const index = rounds.value.indexOf(Number(round.value)); if (rounds.value[index + delta]) { round.value = rounds.value[index + delta]; selectRound() } }
 </script>
 <template>
-  <h1 class="sr-only">Ligue 1 Live : matchs, résultats et classement</h1>
-  <div class="dashboard-grid home-dashboard"><section class="hero home-hero"><div class="hero-field" aria-hidden="true"><div class="field-circle"></div><div class="field-box"></div></div><div v-if="heroMatch" class="hero-feature"><div class="feature-top"><h2 class="feature-label">{{ featured.isToday ? 'Match du jour' : 'Prochain rendez-vous' }}</h2><span v-if="isLive(heroMatch)" class="feature-live"><span class="live-dot"></span>{{ state.mode === 'demo' ? 'DIRECT SIMULÉ' : 'EN COURS' }}</span><span v-else>J{{ heroMatch.round }}</span></div><p class="feature-date">{{ day(heroMatch.date, { weekday: 'long', month: 'short' }) }} · {{ time(heroMatch.date) }}</p><RouterLink :to="`/matchs/${heroMatch.id}`" class="feature-match" :aria-label="`Voir le match ${heroMatch.home.name} contre ${heroMatch.away.name}`"><div><Badge :team="heroMatch.home" size="large" /><span class="feature-team-name">{{ heroMatch.home.name }}</span></div><div class="feature-score"><strong>{{ heroMatch.homeGoals ?? '–' }}<span>:</span>{{ heroMatch.awayGoals ?? '–' }}</strong><span>{{ isLive(heroMatch) ? heroMatch.status === 'HT' ? 'Mi-temps' : heroMatch.elapsed ? `${heroMatch.elapsed}′ · En cours` : 'En cours' : isFinished(heroMatch) ? 'Terminé' : time(heroMatch.date) }}</span></div><div><Badge :team="heroMatch.away" size="large" /><span class="feature-team-name">{{ heroMatch.away.name }}</span></div></RouterLink><p v-if="featured.reason" class="feature-reason"><span class="feature-reason-icon" aria-hidden="true">★</span><strong>Pourquoi ce match ?</strong>{{ featured.reason }}</p><a href="#rencontres" class="feature-link" @click="showAllMatches">Voir tous les matchs <Icon name="arrow" :size="16" /></a></div><div v-else class="hero-feature feature-empty"><span class="feature-label">LE CHAMPIONNAT</span><p>Aucun prochain match disponible dans le calendrier reçu.</p><a href="#rencontres" class="feature-link" @click="showAllMatches">Voir tous les matchs <Icon name="arrow" :size="16" /></a></div><span class="hero-watermark" aria-hidden="true">{{ String(round).padStart(2, '0') }}</span></section>
-  <NewsFeed compact class="home-news" />
-  <section id="rencontres" class="match-section" tabindex="-1"><div class="section-heading"><div><span class="eyebrow">LE CHAMPIONNAT AU QUOTIDIEN</span><h2>Les rencontres<span class="heading-dot">.</span></h2></div></div><div class="round-toolbar"><div class="round-selector"><button class="icon-button" aria-label="Journée précédente" :disabled="Number(round) === rounds[0]" @click="changeRound(-1)"><Icon name="back" :size="16" /></button><label><span class="sr-only">Choisir la journée</span><select v-model="round" @change="selectRound"><option v-for="r in rounds" :key="r" :value="r">Journée {{ String(r).padStart(2, '0') }}</option></select></label><button class="icon-button" aria-label="Journée suivante" :disabled="Number(round) === rounds.at(-1)" @click="changeRound(1)"><Icon name="arrow" :size="16" /></button></div><label class="club-filter"><span class="sr-only">Filtrer par club</span><select v-model="selectedTeam"><option value="">Tous les clubs</option><option v-for="club in clubOptions" :key="club.id" :value="club.id">{{ club.name }}</option></select></label></div><div class="round-period"><span>{{ roundRange }}</span><button v-if="!followCurrentRound" class="text-button" @click="showAllMatches">Revenir à la journée en cours</button></div><div class="filters"><div class="filter-tabs" role="group" aria-label="Filtrer les matchs"><button :class="{ active: filter === 'all' }" :aria-pressed="filter === 'all'" @click="filter = 'all'">Tous <span>{{ clubMatches.length }}</span></button><button :class="{ active: filter === 'live' }" :aria-pressed="filter === 'live'" @click="filter = 'live'"><span class="live-dot"></span>En cours <span>{{ liveCount }}</span></button><button :class="{ active: filter === 'upcoming' }" :aria-pressed="filter === 'upcoming'" @click="filter = 'upcoming'">À venir</button><button :class="{ active: filter === 'finished' }" :aria-pressed="filter === 'finished'" @click="filter = 'finished'">Terminés</button></div><button v-if="favoriteTeam" class="favorite-filter icon-button" :class="{ selected: Number(selectedTeam) === state.favorite }" :aria-pressed="Number(selectedTeam) === state.favorite" aria-label="Afficher uniquement mon équipe" @click="selectedTeam = Number(selectedTeam) === state.favorite ? '' : state.favorite"><Icon name="heart" :size="18" /></button></div><div v-for="group in groups" :key="group.date" class="match-day"><div class="day-heading"><h3>{{ day(group.fixtures[0].date, { weekday: 'long' }) }}</h3><span>{{ group.fixtures.length }} MATCH{{ group.fixtures.length > 1 ? 'S' : '' }}</span></div><div class="match-grid"><MatchCard v-for="match in group.fixtures" :key="match.id" :match="match" horizontal /></div></div><div v-if="!matches.length" class="empty panel"><Icon name="matches" :size="36" /><h3>Aucun match ici pour le moment</h3><p>{{ selectedTeam ? 'Cette équipe ne correspond pas à ce filtre.' : 'Essayez un autre filtre ou une autre journée.' }}</p><button class="text-button" @click="filter = 'all'; selectedTeam = ''">Afficher tous les matchs</button></div><div class="update-note"><Icon name="clock" :size="13" /><span>{{ state.mode === 'demo' ? 'Scénario fictif · aucune actualisation des scores' : `Données mises à jour à ${time(state.matchesFetchedAt ?? state.fetchedAt)} · ${day(state.matchesFetchedAt ?? state.fetchedAt, { month: 'short' })} · ${state.refreshMode === 'pause' ? 'actualisation en pause' : state.refreshMode === 'manual' ? 'actualisation manuelle' : 'vérification pendant les matchs'}` }}</span></div></section>
-  <aside class="dashboard-aside"><section class="panel favorite-panel"><div class="aside-heading"><span class="eyebrow">MON ÉQUIPE</span><Icon name="heart" :size="17" /></div><template v-if="favoriteTeam"><div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h3>{{ favoriteTeam.name }}</h3><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} points` : 'Votre club favori' }}</span></div></div><p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p><RouterLink v-if="nextFavorite" :to="`/matchs/${nextFavorite.id}`" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink><p v-else class="muted">Aucun prochain match disponible.</p><RouterLink to="/mon-equipe" class="button full">Suivre mon équipe <Icon name="arrow" :size="15" /></RouterLink><button class="text-button small-text" @click="state.pickerOpen = true">Changer d’équipe</button></template><template v-else><div class="favorite-art"><Icon name="heart" :size="34" /></div><h3>Un club. Votre passion.</h3><p>{{ account.enabled && !account.user ? 'Suivez vos clubs et recevez les rappels avant chaque match.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p><button class="button primary full" :disabled="!state.teams.length" @click="state.pickerOpen = true">Choisir mon équipe <Icon name="arrow" :size="15" /></button><RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit <Icon name="arrow" :size="14" /></RouterLink><span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris synchronisés.' : 'Sans compte, en un clic.' }}</span></template></section><section class="panel mini-table"><div class="aside-heading"><h3>Classement · forme</h3><Icon name="trophy" :size="17" /></div><StandingsTable :rows="state.standings.slice(0, 5)" compact show-form /><RouterLink to="/classement" class="aside-footer-link">Tout le classement <Icon name="arrow" :size="15" /></RouterLink></section><template v-if="state.source !== 'highlightly'"><HomePlayerLeaders kind="scorers" /><HomePlayerLeaders kind="assists" /></template><div class="editorial-note"><span class="little-square"></span><p><strong>Le jeu avant tout.</strong><br />Une seule compétition.<br />Toute votre passion.</p><span class="editorial-number">01</span></div></aside></div>
+  <div class="dashboard-grid home-dashboard editorial-dashboard">
+    <div v-if="roundMatches.length" class="matchday-ticker" aria-label="Scores de la journée">
+      <span class="ticker-badge" :class="{ 'is-live': roundLiveCount > 0 }">
+        <span v-if="roundLiveCount > 0" class="live-dot" aria-hidden="true"></span>
+        <span>J{{ String(round || 1).padStart(2, '0') }} · {{ roundLiveCount > 0 ? `${roundLiveCount} DIRECT` : 'SCORES' }}</span>
+      </span>
+      <div class="ticker-viewport">
+        <div class="ticker-track">
+          <div v-for="copy in 2" :key="copy" class="ticker-group" :aria-hidden="copy === 2 ? 'true' : undefined">
+            <RouterLink
+              v-for="m in roundMatches"
+              :key="`${copy}-${m.id}`"
+              :to="`/matchs/${m.id}`"
+              class="ticker-chip"
+              :class="{ 'is-live': isLive(m), 'is-finished': isFinished(m) }"
+              :tabindex="copy === 2 ? -1 : undefined"
+            >
+              <span v-if="isLive(m)" class="live-dot" aria-hidden="true"></span>
+              <span class="ticker-teams">{{ m.home.code }}</span>
+              <strong class="ticker-score">
+                <template v-if="isLive(m) || isFinished(m)">{{ m.homeGoals ?? '–' }}–{{ m.awayGoals ?? '–' }}</template>
+                <template v-else>{{ time(m.date) }}</template>
+              </strong>
+              <span class="ticker-teams">{{ m.away.code }}</span>
+              <span class="ticker-meta">{{ statusLabel(m) }}</span>
+            </RouterLink>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="editorial-top">
+      <section
+        ref="heroSection"
+        class="editorial-hero"
+        :class="{ 'has-match': !!heroMatch }"
+        :style="heroBackdropStyle"
+        aria-label="Temps fort de la journée"
+        @mouseenter="heroPaused = true"
+        @mouseleave="heroPaused = false"
+        @focusin="heroPaused = true"
+        @focusout="heroPaused = false"
+      >
+        <div v-if="heroMatch" class="editorial-hero-backdrop" aria-hidden="true">
+          <span class="hero-ambient hero-ambient-home"></span>
+          <span class="hero-ambient hero-ambient-away"></span>
+          <span class="hero-beam hero-beam-home"></span>
+          <span class="hero-beam hero-beam-away"></span>
+          <div class="hero-pitch-stage" aria-hidden="true">
+            <div class="hero-pitch-3d" data-hero-pitch>
+              <svg class="hero-pitch-svg" viewBox="0 0 800 420" fill="none">
+                <rect x="24" y="20" width="752" height="380" rx="12" stroke="currentColor" stroke-width="1.6" />
+                <line x1="400" y1="20" x2="400" y2="400" stroke="currentColor" stroke-width="1.6" />
+                <circle cx="400" cy="210" r="78" stroke="currentColor" stroke-width="1.6" />
+                <circle cx="400" cy="210" r="4" fill="currentColor" />
+                <rect x="24" y="106" width="114" height="208" stroke="currentColor" stroke-width="1.4" />
+                <rect x="662" y="106" width="114" height="208" stroke="currentColor" stroke-width="1.4" />
+                <line x1="24" y1="115" x2="776" y2="115" stroke="currentColor" stroke-width="0.7" opacity="0.35" />
+                <line x1="24" y1="210" x2="776" y2="210" stroke="currentColor" stroke-width="0.7" opacity="0.35" />
+                <line x1="24" y1="305" x2="776" y2="305" stroke="currentColor" stroke-width="0.7" opacity="0.35" />
+                <line x1="212" y1="20" x2="212" y2="400" stroke="currentColor" stroke-width="0.7" opacity="0.35" />
+                <line x1="588" y1="20" x2="588" y2="400" stroke="currentColor" stroke-width="0.7" opacity="0.35" />
+              </svg>
+            </div>
+          </div>
+          <span class="hero-spotlight" data-hero-spotlight aria-hidden="true"></span>
+          <Transition name="hero-crest-swap">
+            <div :key="heroMatch.id" class="hero-crest-pair">
+              <div class="hero-crest-side hero-crest-home" data-hero-crest="home">
+                <div class="hero-medallion-float hero-medallion-float-home">
+                  <div class="hero-medallion-glass">
+                    <span class="hero-medallion-sheen"></span>
+                    <Badge :team="heroMatch.home" size="hero-backdrop" />
+                  </div>
+                </div>
+              </div>
+              <div class="hero-energy-core" data-hero-core>
+                <span class="hero-core-ring"></span>
+                <span class="hero-core-vs">VS</span>
+              </div>
+              <div class="hero-crest-side hero-crest-away" data-hero-crest="away">
+                <div class="hero-medallion-float hero-medallion-float-away">
+                  <div class="hero-medallion-glass">
+                    <span class="hero-medallion-sheen"></span>
+                    <Badge :team="heroMatch.away" size="hero-backdrop" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Transition>
+          <span class="hero-divider"></span>
+        </div>
+        <div class="editorial-hero-top">
+          <span class="editorial-kicker">SAISON {{ heroSeasonLabel }} · JOURNÉE {{ round || '—' }}</span>
+          <span class="editorial-freshness"><i aria-hidden="true"></i>{{ freshnessLabel }}</span>
+        </div>
+        <div class="editorial-hero-body">
+          <Transition name="hero-headline-reveal" mode="out-in">
+            <h1 :key="heroMatch ? heroMatch.id : 'default'" class="editorial-headline">
+              <span class="editorial-serif">{{ heroSubtitle }}</span>
+              <span class="editorial-display">{{ heroTitle }}</span>
+            </h1>
+          </Transition>
+          <Transition :name="heroDirection > 0 ? 'cartouche-next' : 'cartouche-prev'" mode="out-in">
+            <div v-if="heroMatch" :key="heroMatch.id" class="editorial-cartouche" :class="{ 'is-live': isLive(heroMatch) }">
+              <div class="cartouche-head">
+                <span class="cartouche-badge" :class="{ live: isLive(heroMatch) }"><i v-if="isLive(heroMatch)" class="live-dot" aria-hidden="true"></i>{{ cartoucheStatus }}</span>
+                <span class="cartouche-venue">{{ day(heroMatch.date, { weekday: 'short', month: 'short' }) }} · {{ time(heroMatch.date) }}<template v-if="heroMatch.venue"> · {{ heroMatch.venue }}</template></span>
+              </div>
+              <div class="cartouche-row">
+                <div class="cartouche-match">
+                  <span class="cartouche-side home"><Badge :team="heroMatch.home" size="medium" /><strong>{{ heroMatch.home.name }}</strong></span>
+                  <span class="cartouche-score" :class="{ live: isLive(heroMatch) }">
+                    <template v-if="isLive(heroMatch) || isFinished(heroMatch)">{{ heroMatch.homeGoals ?? '–' }} – {{ heroMatch.awayGoals ?? '–' }}</template>
+                    <template v-else>{{ time(heroMatch.date) }}</template>
+                  </span>
+                  <span class="cartouche-side away"><strong>{{ heroMatch.away.name }}</strong><Badge :team="heroMatch.away" size="medium" /></span>
+                </div>
+                <RouterLink :to="`/matchs/${heroMatch.id}`" class="button primary cartouche-cta">Voir le match <Icon name="arrow" :size="15" /></RouterLink>
+              </div>
+              <p v-if="featured.reason" class="cartouche-reason"><strong>Pourquoi ce match :</strong> {{ featured.reason }}</p>
+            </div>
+            <div v-else key="empty-cartouche" class="editorial-cartouche is-empty">
+              <div class="cartouche-row">
+                <p class="cartouche-empty-text">Aucune prochaine rencontre disponible dans le calendrier reçu.</p>
+                <a href="#rencontres" class="button primary cartouche-cta" @click="showAllMatches">Voir le calendrier <Icon name="arrow" :size="15" /></a>
+              </div>
+            </div>
+          </Transition>
+          <div v-if="heroDeck.length > 1" ref="heroSwitcherRef" class="hero-switcher" role="tablist" aria-label="Affiches du jour" @keydown.left.prevent="stepHero(-1)" @keydown.right.prevent="stepHero(1)">
+            <span class="sliding-pill hero-switcher-pill" aria-hidden="true"></span>
+            <button
+              v-for="item in heroDeck"
+              :key="item.match.id"
+              type="button"
+              role="tab"
+              class="hero-switch-btn"
+              :class="{ active: heroMatch && item.match.id === heroMatch.id, 'is-live': isLive(item.match) }"
+              :aria-selected="heroMatch && item.match.id === heroMatch.id"
+              @click="selectHeroMatch(item.match.id)"
+            >
+              <span v-if="isLive(item.match)" class="live-dot" aria-hidden="true"></span>
+              <span class="hero-switch-teams">{{ item.match.home.code }}–{{ item.match.away.code }}</span>
+              <span class="hero-switch-score">
+                <template v-if="isLive(item.match) || isFinished(item.match)">{{ item.match.homeGoals ?? '–' }}–{{ item.match.awayGoals ?? '–' }}</template>
+                <template v-else>{{ time(item.match.date) }}</template>
+              </span>
+              <span v-if="heroMatch && item.match.id === heroMatch.id && heroAutoCycling" :key="heroMatch.id" class="hero-switch-progress" aria-hidden="true"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel editorial-standings" aria-label="Classement Ligue 1 Top 8">
+        <div class="eds-head">
+          <h2>Classement · Top 8</h2>
+          <RouterLink to="/classement" class="editorial-see-all">Complet ({{ state.standings.length || 18 }}) <Icon name="arrow" :size="14" /></RouterLink>
+        </div>
+        <StandingsTable :rows="state.standings.slice(0, 8)" compact editorial show-form />
+        <div class="eds-legend" aria-label="Repères européens">
+          <span v-for="[zone, pos, lbl] in editorialZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
+        </div>
+      </section>
+    </div>
+
+    <DataControls v-if="state.mode === 'api'" class="editorial-data-controls" />
+
+    <section id="rencontres" ref="matchesSectionRef" class="match-section editorial-matches" tabindex="-1">
+      <div class="section-heading editorial-matches-head">
+        <div>
+          <h2>Les affiches de la journée<span class="heading-dot">.</span></h2>
+          <div class="round-period"><span>{{ roundRange }}</span><button v-if="!followCurrentRound" class="text-button" @click="showAllMatches">Revenir à la journée en cours</button></div>
+        </div>
+        <div class="round-toolbar">
+          <div class="round-selector">
+            <button class="icon-button" aria-label="Journée précédente" :disabled="Number(round) === rounds[0]" @click="changeRound(-1)"><Icon name="back" :size="16" /></button>
+            <label><span class="sr-only">Choisir la journée</span><select v-model="round" @change="selectRound"><option v-for="r in rounds" :key="r" :value="r">Journée {{ String(r).padStart(2, '0') }}</option></select></label>
+            <button class="icon-button" aria-label="Journée suivante" :disabled="Number(round) === rounds.at(-1)" @click="changeRound(1)"><Icon name="arrow" :size="16" /></button>
+          </div>
+          <label class="club-filter"><span class="sr-only">Filtrer par club</span><select v-model="selectedTeam"><option value="">Tous les clubs</option><option v-for="club in clubOptions" :key="club.id" :value="club.id">{{ club.name }}</option></select></label>
+        </div>
+      </div>
+
+      <div class="filters">
+        <div ref="filterTabsRef" class="filter-tabs" role="group" aria-label="Filtrer les matchs">
+          <span class="sliding-pill filter-tabs-pill" aria-hidden="true"></span>
+          <button :class="{ active: filter === 'all' }" :aria-pressed="filter === 'all'" @click="filter = 'all'">Tous <span>{{ clubMatches.length }}</span></button>
+          <button :class="{ active: filter === 'live' }" :aria-pressed="filter === 'live'" @click="filter = 'live'"><span class="live-dot"></span>En cours <span>{{ liveCount }}</span></button>
+          <button :class="{ active: filter === 'upcoming' }" :aria-pressed="filter === 'upcoming'" @click="filter = 'upcoming'">À venir</button>
+          <button :class="{ active: filter === 'finished' }" :aria-pressed="filter === 'finished'" @click="filter = 'finished'">Terminés</button>
+        </div>
+        <button v-if="favoriteTeam" class="favorite-filter icon-button" :class="{ selected: Number(selectedTeam) === state.favorite }" :aria-pressed="Number(selectedTeam) === state.favorite" aria-label="Afficher uniquement mon équipe" @click="selectedTeam = Number(selectedTeam) === state.favorite ? '' : state.favorite"><Icon name="heart" :size="18" /></button>
+      </div>
+
+      <TransitionGroup name="match-list" tag="div" class="match-days-wrap">
+        <div v-for="group in groups" :key="group.date" class="match-day">
+          <div class="day-heading"><h3>{{ day(group.fixtures[0].date, { weekday: 'long' }) }}</h3><span>{{ group.fixtures.length }} MATCH{{ group.fixtures.length > 1 ? 'S' : '' }}</span></div>
+          <div class="match-grid"><MatchCard v-for="match in group.fixtures" :key="match.id" :match="match" horizontal /></div>
+        </div>
+      </TransitionGroup>
+
+      <div v-if="!matches.length" class="empty panel">
+        <Icon name="matches" :size="36" />
+        <h3>Aucun match ici pour le moment</h3>
+        <p>{{ selectedTeam ? 'Cette équipe ne correspond pas à ce filtre.' : 'Essayez un autre filtre ou une autre journée.' }}</p>
+        <button class="text-button" @click="filter = 'all'; selectedTeam = ''">Afficher tous les matchs</button>
+      </div>
+
+      <div class="update-note"><Icon name="clock" :size="13" /><span>{{ state.mode === 'demo' ? 'Scénario fictif · aucune actualisation des scores' : `Données mises à jour à ${time(state.matchesFetchedAt ?? state.fetchedAt)} · ${day(state.matchesFetchedAt ?? state.fetchedAt, { month: 'short' })} · ${state.refreshMode === 'pause' ? 'actualisation en pause' : state.refreshMode === 'manual' ? 'actualisation manuelle' : 'vérification pendant les matchs'}` }}</span></div>
+    </section>
+
+    <div class="editorial-bottom">
+      <section class="panel favorite-panel">
+        <div class="aside-heading"><h3>Mon équipe</h3><Icon name="heart" :size="17" /></div>
+        <template v-if="favoriteTeam">
+          <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} points` : 'Votre club favori' }}</span></div></div>
+          <p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p>
+          <RouterLink v-if="nextFavorite" :to="`/matchs/${nextFavorite.id}`" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
+          <p v-else class="muted">Aucun prochain match disponible.</p>
+          <RouterLink to="/mon-equipe" class="button full">Suivre mon équipe <Icon name="arrow" :size="15" /></RouterLink>
+          <button class="text-button small-text" @click="state.pickerOpen = true">Changer d’équipe</button>
+        </template>
+        <template v-else>
+          <div class="favorite-art"><Icon name="heart" :size="34" /></div>
+          <h4>Un club. Votre passion.</h4>
+          <p>{{ account.enabled && !account.user ? 'Suivez vos clubs et recevez les rappels avant chaque match.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p>
+          <button class="button primary full" :disabled="!state.teams.length" @click="state.pickerOpen = true">Choisir mon équipe <Icon name="arrow" :size="15" /></button>
+          <RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit <Icon name="arrow" :size="14" /></RouterLink>
+          <span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris synchronisés.' : 'Sans compte, en un clic.' }}</span>
+        </template>
+      </section>
+
+      <NewsFeed compact class="home-news" />
+    </div>
+
+    <div v-if="state.source !== 'highlightly'" class="editorial-leaders">
+      <HomePlayerLeaders kind="scorers" />
+      <HomePlayerLeaders kind="assists" />
+    </div>
+  </div>
 </template>

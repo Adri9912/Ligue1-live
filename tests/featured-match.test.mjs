@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { featuredMatch } from '../src/featuredMatch.js'
+import { featuredMatch, featuredMatches } from '../src/featuredMatch.js'
 const now = Date.parse('2026-10-31T12:00:00Z')
 const match = (id, date = '2026-10-31T19:00:00Z', status = 'NS', home = 1, away = 2) => ({ id, date, status, home: { id: home, name: `Club ${home}` }, away: { id: away, name: `Club ${away}` } })
 const standing = (id, rank, points, played = 8) => ({ team: { id }, rank, points, played })
@@ -134,4 +134,21 @@ test('opposition attaque/défense et précédent duel : faits issus du classemen
   assert.match(featuredMatch([match(1), previous], [], null, now).reason, /Club 1 retrouve son adversaire après sa défaite/)
   previous.homeGoals = previous.awayGoals = 0
   assert.equal(featuredMatch([match(1), previous], [], null, now).reason, '')
+})
+
+test('featuredMatches : retourne les meilleures affiches du jour triées, sans mutation', () => {
+  const top = match(1, '2026-10-31T20:45:00Z', '1H', 1, 2)
+  const second = match(2, '2026-10-31T19:00:00Z', 'NS', 3, 4)
+  const third = match(3, '2026-10-31T17:00:00Z', 'FT', 5, 6)
+  const fourth = match(4, '2026-10-31T15:00:00Z', 'NS', 7, 8)
+  const fifth = match(5, '2026-10-31T21:00:00Z', 'NS', 9, 10)
+  const games = [fifth, fourth, third, second, top]
+  const before = JSON.stringify(games)
+  const deck = featuredMatches(games, [], 3, now, 4)
+  assert.equal(deck.length, 4)
+  assert.equal(deck[0].match.id, featuredMatch(games, [], 3, now).match.id)
+  assert.equal(deck[0].match.id, top.id)
+  assert.equal(deck[1].match.id, second.id)
+  assert.deepEqual(featuredMatches([], [], null, now, 4), [])
+  assert.equal(JSON.stringify(games), before)
 })

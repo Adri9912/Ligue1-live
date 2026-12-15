@@ -42,9 +42,27 @@ export async function chooseFavorite(id, { remindersEnabled } = {}) {
   state.favorite = id; persist('l1-favorite', id || ''); persist('l1-favorite-source', state.source || 'demo'); state.pickerOpen = false; resetAlertBaseline(id, state.matches)
 }
 function persist(key, value) { try { localStorage.setItem(key, String(value)) } catch { state.storageError = 'Le navigateur ne permet pas de mémoriser vos préférences. Elles restent actives pendant cette visite.' } }
-export function syncTheme() { state.theme = themeAt(state.themePreference); document.documentElement.dataset.theme = state.theme }
+export function syncTheme() {
+  state.theme = themeAt(state.themePreference)
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.theme = state.theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#080d16' : '#f4f3ef')
+  }
+}
 export function setTheme(value) { state.themePreference = ['light', 'dark'].includes(value) ? value : 'auto'; persist('l1-theme', state.themePreference); syncTheme() }
-export function toggleTheme() { setTheme(state.theme === 'dark' ? 'light' : 'dark') }
+export function toggleTheme() {
+  const next = state.theme === 'dark' ? 'light' : 'dark'
+  if (
+    typeof document !== 'undefined' &&
+    typeof window !== 'undefined' &&
+    typeof document.startViewTransition === 'function' &&
+    !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) {
+    document.startViewTransition(() => setTheme(next))
+    return
+  }
+  setTheme(next)
+}
 export async function api(path, { manual = false, method = 'GET', body } = {}) {
   let data
   if (path.startsWith('/api/account/')) {

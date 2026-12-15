@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import App from './App.vue'
 import Account from './views/Account.vue'
@@ -14,6 +14,7 @@ import Information from './views/Information.vue'
 import Statistics from './views/Statistics.vue'
 import NotFound from './views/NotFound.vue'
 import './style.css'
+import './editorial.css'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -36,5 +37,29 @@ const router = createRouter({
   ],
   scrollBehavior: (to, from, savedPosition) => savedPosition || { top: 0 },
 })
-router.afterEach(to => { document.title = `${to.meta.title} · Ligue 1 Live` })
+let finishViewTransition = null
+router.beforeResolve((to, from) => {
+  if (
+    typeof document === 'undefined' ||
+    typeof document.startViewTransition !== 'function' ||
+    !from.matched.length ||
+    to.path === from.path ||
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  ) return
+  return new Promise(resolve => {
+    document.startViewTransition(() => new Promise(done => {
+      finishViewTransition = done
+      resolve()
+      setTimeout(() => { if (finishViewTransition === done) { finishViewTransition = null; done() } }, 450)
+    }))
+  })
+})
+router.afterEach(to => {
+  document.title = `${to.meta.title} · Ligue 1 Live`
+  if (finishViewTransition) {
+    const done = finishViewTransition
+    finishViewTransition = null
+    nextTick(() => done())
+  }
+})
 createApp(App).use(router).mount('#app')

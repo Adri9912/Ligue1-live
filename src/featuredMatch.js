@@ -35,7 +35,7 @@ function matchStakes(match, standings, now) {
   return clubs.length ? `Le top 5 à portée de victoire pour ${clubs.map(row => row.team.name).join(' et ')}.` : ''
 }
 
-export function featuredMatch(matches, standings, favoriteId, now = Date.now()) {
+export function featuredMatches(matches, standings, favoriteId, now = Date.now(), limit = 4) {
   const today = calendarDay(now)
   const eligible = matches.filter(match => Number.isFinite(Date.parse(match.date))
     && (isLive(match) || isFinished(match) || ['NS', 'TBD'].includes(match.status)))
@@ -44,7 +44,7 @@ export function featuredMatch(matches, standings, favoriteId, now = Date.now()) 
   if (!isToday) {
     const future = eligible.filter(match => ['NS', 'TBD'].includes(match.status) && Date.parse(match.date) > now)
       .sort((a, b) => Date.parse(a.date) - Date.parse(b.date) || a.id - b.id)
-    if (!future.length) return null
+    if (!future.length) return []
     const nextDay = calendarDay(future[0].date)
     candidates = future.filter(match => calendarDay(match.date) === nextDay)
   }
@@ -109,5 +109,10 @@ export function featuredMatch(matches, standings, favoriteId, now = Date.now()) 
     }
     return { match, score, reason: reasons.slice(0, 2).join(' '), isToday }
   })
-  return ranked.sort((a, b) => b.score - a.score || Date.parse(a.match.date) - Date.parse(b.match.date) || a.match.id - b.match.id)[0]
+  const ordered = ranked.sort((a, b) => b.score - a.score || Date.parse(a.match.date) - Date.parse(b.match.date) || a.match.id - b.match.id)
+  return limit > 0 ? ordered.slice(0, limit) : ordered
+}
+
+export function featuredMatch(matches, standings, favoriteId, now = Date.now()) {
+  return featuredMatches(matches, standings, favoriteId, now, 1)[0] ?? null
 }

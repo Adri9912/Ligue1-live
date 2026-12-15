@@ -11,7 +11,10 @@ class FrontendRoutesTest extends TestCase
         if($made)file_put_contents($directory.'/index.html','<!doctype html><div id="app"></div>');
         try {
             $page=$this->get('/mon-equipe')->assertOk()->assertHeader('Cache-Control','no-cache, public')->assertHeader('X-Content-Type-Options','nosniff');
-            $page->assertHeader('Content-Type','text/html; charset=utf-8')
+            $this->assertSame([], $page->headers->getCookies());
+            $page->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+                ->assertHeader('Content-Type','text/html; charset=utf-8')
                 ->assertSee('<div id="app">',false)
                 ->assertSee('<title>Mon équipe · Ligue 1 Live</title>',false)
                 ->assertSee('<meta name="description"',false)
@@ -26,5 +29,29 @@ class FrontendRoutesTest extends TestCase
                 $this->assertContains($response->status(),[403,404],$path.' doit rester inaccessible');
             }
         } finally { unlink($directory.'/assets/'.$file);if($made)unlink($directory.'/index.html'); }
+    }
+
+    public function test_account_session_still_provides_csrf_and_session_cookies(): void
+    {
+        config(['accounts.enabled' => true]);
+        $response = $this->getJson('/api/account/session')->assertOk()
+            ->assertCookie(config('session.cookie'))
+            ->assertCookie('XSRF-TOKEN');
+        $this->assertNotEmpty($response->json('csrfToken'));
+    }
+
+    public function test_football_json_responses_have_security_headers(): void
+    {
+        config(['football.api_football_key' => '', 'football.highlightly_key' => '']);
+        foreach (['/api/status', '/api/matches', '/api/overview', '/api/bootstrap', '/api/matches/9001'] as $path) {
+            $response = $this->getJson($path)->assertOk()
+                ->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+            $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+            if ($path === '/api/bootstrap') {
+                $response->assertJsonStructure(['mode', 'source', 'season', 'fixtures' => ['matches', 'fetchedAt', 'stale'], 'overview' => ['teams', 'standings', 'fetchedAt', 'stale']]);
+            }
+        }
     }
 }

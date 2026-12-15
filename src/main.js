@@ -2,20 +2,22 @@ import { createApp, nextTick } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { setHeadMeta } from './head.js'
 import App from './App.vue'
-import Account from './views/Account.vue'
-import Admin from './views/Admin.vue'
 import Matches from './views/Matches.vue'
-import News from './views/News.vue'
-import Standings from './views/Standings.vue'
-import Team from './views/Team.vue'
-import Match from './views/Match.vue'
-import Retro from './views/Retro.vue'
-import Clubs from './views/Clubs.vue'
-import Information from './views/Information.vue'
-import Statistics from './views/Statistics.vue'
-import NotFound from './views/NotFound.vue'
 import './style.css'
 import './editorial.css'
+
+const Account = () => import('./views/Account.vue')
+const Admin = () => import('./views/Admin.vue')
+const News = () => import('./views/News.vue')
+const Standings = () => import('./views/Standings.vue')
+const Team = () => import('./views/Team.vue')
+const Match = () => import('./views/Match.vue')
+const Retro = () => import('./views/Retro.vue')
+const Clubs = () => import('./views/Clubs.vue')
+const Information = () => import('./views/Information.vue')
+const Statistics = () => import('./views/Statistics.vue')
+const NotFound = () => import('./views/NotFound.vue')
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -67,11 +69,19 @@ router.beforeResolve((to, from) => {
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   ) return
   return new Promise(resolve => {
-    document.startViewTransition(() => new Promise(done => {
+    if (finishViewTransition) {
+      const done = finishViewTransition
+      finishViewTransition = null
+      done()
+    }
+    const transition = document.startViewTransition(() => new Promise(done => {
       finishViewTransition = done
       resolve()
       setTimeout(() => { if (finishViewTransition === done) { finishViewTransition = null; done() } }, 450)
     }))
+    transition?.ready?.catch(() => {})
+    transition?.finished?.catch(() => {})
+    transition?.updateCallbackDone?.catch(() => {})
   })
 })
 router.afterEach((to, from, failure) => {

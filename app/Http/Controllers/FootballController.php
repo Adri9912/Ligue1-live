@@ -11,10 +11,15 @@ class FootballController extends Controller
     }
     public function __invoke(Request $request, string $section)
     {
-        $league = new League;
-        $manual=$request->header('x-l1-manual-refresh')==='1';
-        $data=match($section) { 'matches'=>$league->matches($manual), 'overview'=>$league->overview($manual), default=>[] };
-        return response()->json([...$league->metadata(),...$data])->header('Cache-Control','no-store')->header('X-Content-Type-Options','nosniff');
+        return $this->reply(fn (League $league, bool $manual) => match ($section) {
+            'matches' => $league->matches($manual),
+            'overview' => $league->overview($manual),
+            'bootstrap' => [
+                'fixtures' => $league->matches($manual),
+                'overview' => $league->overview($manual),
+            ],
+            default => [],
+        }, $request);
     }
 
     public function detail(Request $r,string $id) { return $this->reply(fn($l,$m)=>$l->detail((int)$id,$m),$r); }
@@ -30,6 +35,11 @@ class FootballController extends Controller
     public function retro(Request $r,?string $year=null,?string $section=null) { return $this->reply(fn($l,$m)=>$year===null?(new \App\Football\Retro)->metadata():(new \App\Football\Retro)->get((int)$year,$section,$m),$r); }
     private function reply(callable $action,Request $r) {
         $league=new League;$data=$action($league,$r->header('x-l1-manual-refresh')==='1');
-        return response()->json([...$league->metadata(),...$data])->header('Cache-Control','no-store')->header('X-Content-Type-Options','nosniff');
+        return response()->json([...$league->metadata(), ...$data], 200, [
+            'Cache-Control' => 'no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'DENY',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+        ]);
     }
 }

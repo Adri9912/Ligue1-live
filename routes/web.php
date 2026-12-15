@@ -42,11 +42,16 @@ Route::fallback(function (Request $request, League $league) {
         'Content-Type' => 'text/html; charset=utf-8',
         'Cache-Control' => $meta['status'] === 503 ? 'no-store' : 'no-cache, public',
         'X-Content-Type-Options' => 'nosniff',
+        'X-Frame-Options' => 'DENY',
+        'Permissions-Policy' => 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
         'Referrer-Policy' => 'strict-origin-when-cross-origin',
         'Content-Security-Policy' => "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://media.api-sports.io https://highlightly.net https://r2.thesportsdb.com https://www.thesportsdb.com data:; connect-src 'self'; base-uri 'self'; frame-ancestors 'none'",
     ];
+    if ($request->isSecure()) {
+        $headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+    }
     if ($meta['status'] === 503) {
         $headers['Retry-After'] = '60';
     }
     return response($html, $meta['status'], $headers);
-});
+})->withoutMiddleware('web');

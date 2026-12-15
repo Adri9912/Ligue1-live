@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { state, load, syncStatus, favoriteTeam, toggleTheme, syncTheme } from './state'
 import { account, syncAccount } from './account'
+import { pollIntervalMs, shouldPollNow, shouldSyncAccountNow } from './refresh-cadence.js'
 import Icon from './components/Icon.vue'
 import TeamPicker from './components/TeamPicker.vue'
 import AlertToasts from './components/AlertToasts.vue'
@@ -20,30 +21,71 @@ const links = [{ to: '/', label: 'Matchs', icon: 'matches' }, { to: '/actualites
 const primaryLinks = links.filter(link => !['/retro', '/statistiques'].includes(link.to))
 const mobileLinks = primaryLinks.filter(link => link.to !== '/actualites')
 const seasonLabel = computed(() => state.season ? `${state.season} / ${String(state.season + 1).slice(-2)}` : 'Ligue 1')
-let interval
-let lastAutomaticAttempt = 0, checking = false
+let timer, lastCheck, lastAccountSync, lastAutomaticAttempt
+let checking = false, disposed = false
+
+function scheduleCheck() {
+  if (disposed) return
+  clearTimeout(timer)
+  timer = setTimeout(checkUpdates, pollIntervalMs({
+    mode: state.mode, matches: state.matches, nextRefreshAt: state.nextRefreshAt, now: Date.now(),
+  }))
+}
+
+function canPoll() {
+  return shouldPollNow({
+    mode: state.mode, hidden: document.hidden, alertsEnabled: alerts.enabled, hasFavorite: Boolean(state.favorite),
+  })
+}
+
 async function checkUpdates() {
   syncTheme()
   if (checking) return
   checking = true
   try {
-    syncAccount().catch(() => {})
+    if (!canPoll()) return
+    lastCheck = Date.now()
+    if (shouldSyncAccountNow({
+      mode: state.mode, hidden: document.hidden, accountEnabled: account.enabled, lastSyncAt: lastAccountSync, now: lastCheck,
+    })) {
+      lastAccountSync = lastCheck
+      syncAccount().catch(() => {})
+    }
     await syncStatus()
-    if (state.mode === 'api' && state.refreshMode === 'auto' && state.nextRefreshAt !== null && Date.now() >= state.nextRefreshAt && Date.now() - lastAutomaticAttempt >= 600000 && (!document.hidden || (alerts.enabled && state.favorite))) {
-      lastAutomaticAttempt = Date.now(); await load()
+    const now = Date.now()
+    if (!disposed && canPoll() && state.mode === 'api' && state.refreshMode === 'auto' &&
+        state.nextRefreshAt != null && now >= state.nextRefreshAt && now - lastAutomaticAttempt >= 600000) {
+      lastAutomaticAttempt = now
+      await load()
     }
   } catch { /* Une erreur locale de statut ne remplace pas les données déjà affichées. */ }
-  finally { checking = false }
+  finally {
+    checking = false
+    scheduleCheck()
+  }
 }
+
+function onVisibilityChange() {
+  if (document.hidden) return
+  if (Date.now() - lastCheck >= 30000) checkUpdates()
+  else syncTheme()
+}
+
 onMounted(async () => {
-  syncAccount().catch(() => {})
   syncTheme()
-  document.addEventListener('visibilitychange', syncTheme)
-  try { await syncStatus() } catch (error) { state.error = error.message }
-  lastAutomaticAttempt = Date.now(); await load()
-  interval = setInterval(checkUpdates, 60000)
+  checking = true
+  lastCheck = lastAccountSync = lastAutomaticAttempt = Date.now()
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  syncAccount().catch(() => {})
+  await load()
+  checking = false
+  scheduleCheck()
 })
-onUnmounted(() => { clearInterval(interval); document.removeEventListener('visibilitychange', syncTheme) })
+onUnmounted(() => {
+  disposed = true
+  clearTimeout(timer)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+})
 </script>
 <template>
   <a class="skip-link" href="#main">Aller au contenu</a>

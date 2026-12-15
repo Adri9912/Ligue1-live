@@ -16,7 +16,8 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
     localStorage: { getItem: () => null, setItem: () => {} },
     fetch: async (path, options) => {
       calls.push({ path, method: options.method })
-      const data = path === '/api/matches' ? { ...meta, ...fixtures }
+      const data = path === '/api/bootstrap' ? { ...meta, fixtures, overview }
+        : path === '/api/matches' ? { ...meta, ...fixtures }
         : path === '/api/overview' ? { ...meta, ...overview }
         : options.method === 'POST' ? { ...meta, fixtures, overview, manualRefresh: allowance }
         : { manualRefresh: allowance }

@@ -57,6 +57,25 @@ class SeoTest extends TestCase
         return array_column($nodes, null, '@type');
     }
 
+    public function test_spa_pages_are_cookie_free_and_only_send_hsts_over_https(): void
+    {
+        foreach (['/', '/classement', '/mon-equipe', self::CLUB, self::MATCH] as $path) {
+            $response = $this->get('http://ligue1.test'.$path)->assertOk()
+                ->assertHeader('X-Frame-Options', 'DENY')
+                ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+                ->assertHeaderMissing('Strict-Transport-Security');
+            $this->assertSame([], $response->headers->getCookies(), $path);
+        }
+
+        $hsts = 'max-age=31536000; includeSubDomains';
+        $this->get(self::BASE.'/')->assertOk()->assertHeader('Strict-Transport-Security', $hsts);
+        // Sans proxy de confiance configuré, X-Forwarded-Proto ne doit pas déclencher HSTS sur HTTP simple.
+        $this->get('http://ligue1.test/classement', ['X-Forwarded-Proto' => 'https'])
+            ->assertOk()->assertHeaderMissing('Strict-Transport-Security');
+        $this->get('http://ligue1.test/', ['X-Forwarded-Proto' => 'http'])
+            ->assertOk()->assertHeaderMissing('Strict-Transport-Security');
+    }
+
     public function test_home_replaces_the_default_tags_and_includes_social_and_structured_data(): void
     {
         $html = $this->get('/?source=test')->assertOk()

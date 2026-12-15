@@ -14,13 +14,25 @@ export const state = reactive({
   theme: document.documentElement.dataset.theme || themeAt(read('l1-theme', 'auto')), pickerOpen: false, storageError: '',
 })
 export const favoriteTeam = computed(() => state.teams.find(t => t.id === state.favorite))
-watch(() => [account.ready, account.enabled, account.user?.id, account.following, state.source], () => {
-  if (!account.ready) return
+function syncFavorite() {
+  if (!account.ready) return false
   const primary = account.user && account.following.teams.find(t => t.id === account.following.primaryTeamId)
   const next = account.enabled !== false
     ? account.following.source === state.source ? primary?.providerId || null : null
     : read('l1-favorite-source', 'api-football') === state.source ? Number(read('l1-favorite', '0')) || null : null
-  if (next !== state.favorite) { state.favorite = next; resetAlertBaseline(next, state.matches) }
+  if (next !== state.favorite) {
+    state.favorite = next
+    resetAlertBaseline(next, state.matches)
+    return true
+  }
+  return false
+}
+watch(() => [account.ready, account.enabled, account.user?.id, account.following, state.source], ([ready], oldValues) => {
+  const becameReady = Boolean(ready) && !(oldValues?.[0])
+  const changed = syncFavorite()
+  if (ready && state.mode && state.matches.length && !state.loading && (changed || becameReady)) {
+    observeMatches(state.matches, state.favorite, state.mode, state.matchesStale).catch(() => {})
+  }
 })
 watch(() => account.user?.id, () => { state.pickerOpen = false; state.favoriteCandidate = null; state.manualRefresh = null; state.refreshNotice = '' })
 export async function chooseFavorite(id, { remindersEnabled } = {}) {
@@ -58,7 +70,10 @@ export function toggleTheme() {
     typeof document.startViewTransition === 'function' &&
     !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   ) {
-    document.startViewTransition(() => setTheme(next))
+    const transition = document.startViewTransition(() => setTheme(next))
+    transition?.ready?.catch(() => {})
+    transition?.finished?.catch(() => {})
+    transition?.updateCallbackDone?.catch(() => {})
     return
   }
   setTheme(next)
@@ -81,8 +96,17 @@ export async function syncManualRefresh() {
   state.manualRefresh = data.manualRefresh
 }
 function applyResults(fixtures, overview) {
-    Object.assign(state, { teams: overview.teams, standings: overview.standings, matches: fixtures.matches, mode: overview.mode, season: overview.season, fetchedAt: Math.min(overview.fetchedAt, fixtures.fetchedAt), stale: overview.stale || fixtures.stale, matchesFetchedAt: fixtures.fetchedAt, standingsFetchedAt: overview.fetchedAt, matchesStale: fixtures.stale, standingsStale: overview.stale })
+  Object.assign(state, {
+    teams: overview.teams, standings: overview.standings, matches: fixtures.matches,
+    mode: overview.mode, source: overview.source || fixtures.source || state.source, season: overview.season,
+    fetchedAt: Math.min(overview.fetchedAt, fixtures.fetchedAt), stale: overview.stale || fixtures.stale,
+    matchesFetchedAt: fixtures.fetchedAt, standingsFetchedAt: overview.fetchedAt,
+    matchesStale: fixtures.stale, standingsStale: overview.stale,
+  })
+  syncFavorite()
+  if (account.ready) {
     observeMatches(fixtures.matches, state.favorite, state.mode, fixtures.stale).catch(() => {})
+  }
 }
 export function refreshManually() {
   if (pending) return pending
@@ -113,11 +137,14 @@ export function load({ manual = false } = {}) {
   if (pending) return pending
   state.refreshing = true; state.error = ''; state.refreshNotice = ''
   pending = (async () => {
-    // Les résultats sont récupérés d’abord pour savoir si le classement doit être mis à jour.
-    const fixtures = await api('/api/matches', { manual })
-    const overview = await api('/api/overview', { manual })
-    applyResults(fixtures, overview)
-  })().catch(error => { state.error = error.name === 'TimeoutError' ? 'Le chargement a pris trop de temps. Vous pouvez réessayer.' : error.message }).finally(() => { state.loading = false; state.refreshing = false; state.lastRefreshWasManual = manual; state.refreshSerial++; pending = null })
+    const data = await api('/api/bootstrap', { manual })
+    applyResults(data.fixtures, { ...data, ...data.overview })
+  })().catch(async error => {
+    state.error = error.name === 'TimeoutError' ? 'Le chargement a pris trop de temps. Vous pouvez réessayer.' : error.message
+    if (state.mode === null) await syncStatus().catch(() => {})
+  }).finally(() => {
+    state.loading = false; state.refreshing = false; state.lastRefreshWasManual = manual; state.refreshSerial++; pending = null
+  })
   return pending
 }
 export async function syncStatus() {

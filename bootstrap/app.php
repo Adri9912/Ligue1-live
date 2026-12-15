@@ -13,6 +13,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $proxies = env('TRUSTED_PROXIES');
+        if (is_string($proxies) && trim($proxies) !== '') {
+            $middleware->trustProxies(at: trim($proxies) === '*' ? '*' : array_values(array_filter(array_map('trim', explode(',', $proxies)))));
+        }
         $middleware->redirectGuestsTo(fn (Request $request) => '/connexion?redirect='.rawurlencode($request->getRequestUri()));
     })
     ->withExceptions(function (Exceptions $exceptions): void {

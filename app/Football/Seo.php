@@ -258,6 +258,10 @@ final class Seo
     {
         $escape = static fn (string $text) => htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $tags = ['<title>'.$escape($meta['title']).'</title>'];
+        $verification = trim((string) config('seo.google_site_verification', ''));
+        if ($verification !== '') {
+            $tags[] = '<meta name="google-site-verification" content="'.$escape($verification).'">';
+        }
         $image = $baseUrl.self::IMAGE;
         $attributes = [
             'description' => $meta['description'], 'robots' => $meta['robots'],

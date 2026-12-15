@@ -29,6 +29,7 @@ class SeoTest extends TestCase
         config([
             'app.url' => self::BASE.'/', 'football.season' => 2026, 'football.provider' => 'api-football',
             'football.api_football_key' => '', 'football.highlightly_key' => '', 'football.refresh_mode' => 'auto',
+            'seo.canonical_host_redirect' => false, 'seo.google_site_verification' => '', 'trustedproxy.proxies' => null,
         ]);
         Http::preventStrayRequests();
         Http::fake([]);
@@ -74,6 +75,159 @@ class SeoTest extends TestCase
             ->assertOk()->assertHeaderMissing('Strict-Transport-Security');
         $this->get('http://ligue1.test/', ['X-Forwarded-Proto' => 'http'])
             ->assertOk()->assertHeaderMissing('Strict-Transport-Security');
+    }
+
+    public function test_google_site_verification_is_escaped_and_omitted_when_blank(): void
+    {
+        config(['seo.google_site_verification' => '  token"><script>&  ']);
+        $this->get('/')->assertOk()
+            ->assertSee('<meta name="google-site-verification" content="token&quot;&gt;&lt;script&gt;&amp;">', false)
+            ->assertDontSee('token"><script>', false);
+
+        foreach (['', " \t "] as $blank) {
+            config(['seo.google_site_verification' => $blank]);
+            $this->get('/')->assertOk()->assertDontSee('google-site-verification');
+        }
+    }
+
+    public function test_canonical_host_redirect_can_be_disabled(): void
+    {
+        config(['seo.canonical_host_redirect' => false]);
+        $this->get('https://www.ligue1.test/classement')->assertOk()->assertHeaderMissing('Location');
+    }
+
+    public function test_canonical_host_redirects_preserve_the_uri_without_setting_cookies(): void
+    {
+        config(['seo.canonical_host_redirect' => true]);
+        foreach ([
+            'https://ligue1-live.alwaysdata.net/' => '/',
+            'https://ligue1-live.alwaysdata.net/classement?a=1&a=2&q=OM%20PSG' => '/classement?a=1&a=2&q=OM%20PSG',
+            'https://www.ligue1.test/robots.txt' => '/robots.txt',
+            'https://www.ligue1.test/sitemap.xml' => '/sitemap.xml',
+            'https://www.ligue1.test/connexion' => '/connexion',
+            // La route de désinscription utilise le groupe web, contrairement au fallback de la SPA.
+            'https://www.ligue1.test/emails/rappels/1/desactiver' => '/emails/rappels/1/desactiver',
+            'https://www.ligue1.test//evil.test/foo' => '/evil.test/foo',
+        ] as $url => $path) {
+            $response = $this->get($url)->assertStatus(301)
+                ->assertHeader('Location', self::BASE.$path)
+                ->assertHeader('Cache-Control', 'max-age=3600, public');
+            $this->assertSame([], $response->headers->getCookies(), $url);
+        }
+
+        $head = $this->head('https://www.ligue1.test/classement?tri=dom')->assertStatus(301)
+            ->assertHeader('Location', self::BASE.'/classement?tri=dom');
+        $this->assertSame([], $head->headers->getCookies(), 'HEAD');
+
+        // Requête serveur brute contenant antislashs ou caractères de contrôle rejetée ou normalisée.
+        $kernel = $this->app->make(\Illuminate\Contracts\Http\Kernel::class);
+        $backslashRequest = new \Illuminate\Http\Request(server: [
+            'HTTP_HOST' => 'www.ligue1.test', 'HTTPS' => 'on', 'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI' => '/\\evil.test/foo?a=1&a=2',
+        ]);
+        $backslashResponse = $kernel->handle($backslashRequest);
+        $this->assertSame(301, $backslashResponse->getStatusCode());
+        $this->assertSame(self::BASE.'/evil.test/foo?a=1&a=2', $backslashResponse->headers->get('Location'));
+        $this->assertSame([], $backslashResponse->headers->getCookies());
+
+        $controlRequest = new \Illuminate\Http\Request(server: [
+            'HTTP_HOST' => 'www.ligue1.test', 'HTTPS' => 'on', 'REQUEST_METHOD' => 'GET',
+            'REQUEST_URI' => "/classement\r\nX-Test: 1",
+        ]);
+        $this->assertSame(400, $kernel->handle($controlRequest)->getStatusCode());
+    }
+
+    public function test_canonical_host_redirect_skips_matching_hosts_health_api_and_post(): void
+    {
+        config(['seo.canonical_host_redirect' => true]);
+        $this->get(self::BASE.'/')->assertOk();
+        $this->get('https://LIGUE1.TEST/classement')->assertOk();
+        $this->get('http://ligue1.test/classement')->assertOk();
+
+        $alias = 'https://ligue1-live.alwaysdata.net';
+        $this->get($alias.'/up')->assertOk();
+        $this->get($alias.'/api')->assertNotFound();
+        $this->getJson($alias.'/api/status')->assertOk();
+        $this->post($alias.'/classement')->assertStatus(405)->assertHeaderMissing('Location');
+    }
+
+    public function test_canonical_host_redirect_uses_the_host_from_a_trusted_proxy(): void
+    {
+        config(['seo.canonical_host_redirect' => true, 'trustedproxy.proxies' => ['127.0.0.1']]);
+        $this->get('http://internal.test/classement', [
+            'X-Forwarded-Host' => 'ligue1.test', 'X-Forwarded-Proto' => 'https',
+        ])->assertOk()->assertHeader('Strict-Transport-Security');
+    }
+
+    public function test_trusted_proxies_work_after_config_cache_in_production_like_boot(): void
+    {
+        $cacheFile = sys_get_temp_dir().'/ligue1-config-'.uniqid('', true).'.php';
+        $baseEnv = array_filter([
+            'PATH' => getenv('PATH') ?: null,
+            'SYSTEMROOT' => getenv('SYSTEMROOT') ?: null,
+            'APP_KEY' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+            'APP_ENV' => 'production',
+            'APP_URL' => 'https://ligue1.test:443',
+            'CACHE_STORE' => 'array',
+            'SESSION_DRIVER' => 'array',
+            'ACCOUNTS_ENABLED' => 'false',
+            'CANONICAL_HOST_REDIRECT' => 'true',
+            'APP_CONFIG_CACHE' => $cacheFile,
+        ], static fn ($value) => $value !== null);
+
+        try {
+            $cacheProc = new \Symfony\Component\Process\Process(
+                [PHP_BINARY, 'artisan', 'config:cache'],
+                base_path(),
+                [...$baseEnv, 'TRUSTED_PROXIES' => '127.0.0.1'],
+            );
+            $cacheProc->mustRun();
+            $this->assertFileExists($cacheFile);
+
+            $script = <<<'PHP'
+require 'vendor/autoload.php';
+$app = require 'bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Http\Kernel::class);
+$request = Illuminate\Http\Request::create('http://internal.test/classement', 'GET', server: [
+    'REMOTE_ADDR' => '127.0.0.1',
+    'HTTP_X_FORWARDED_HOST' => 'ligue1.test',
+    'HTTP_X_FORWARDED_PROTO' => 'https',
+    'HTTP_X_FORWARDED_PORT' => '443',
+]);
+$response = $kernel->handle($request);
+$kernel->terminate($request, $response);
+echo json_encode([
+    'status' => $response->getStatusCode(),
+    'location' => $response->headers->get('Location'),
+    'hsts' => $response->headers->get('Strict-Transport-Security'),
+], JSON_THROW_ON_ERROR);
+PHP;
+            // Intentionnellement sans TRUSTED_PROXIES dans l’env pour prouver la lecture du cache.
+            $httpProc = new \Symfony\Component\Process\Process(
+                [PHP_BINARY, '-r', $script],
+                base_path(),
+                $baseEnv,
+            );
+            $httpProc->mustRun();
+            $result = json_decode($httpProc->getOutput(), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame(200, $result['status']);
+            $this->assertNull($result['location']);
+            $this->assertSame('max-age=31536000; includeSubDomains', $result['hsts']);
+        } finally {
+            if (is_file($cacheFile)) unlink($cacheFile);
+        }
+    }
+
+    public function test_canonical_host_redirect_honours_explicit_ports_and_ignores_invalid_urls(): void
+    {
+        config(['seo.canonical_host_redirect' => true, 'app.url' => 'https://LIGUE1.TEST:8443/']);
+        $this->get(self::BASE.'/')->assertStatus(301)->assertHeader('Location', self::BASE.':8443/');
+        $this->get(self::BASE.':8443/')->assertOk();
+
+        foreach (['ftp://www.ligue1.test', 'https://', ''] as $url) {
+            config(['app.url' => $url]);
+            $this->get(self::BASE.'/')->assertOk();
+        }
     }
 
     public function test_home_replaces_the_default_tags_and_includes_social_and_structured_data(): void

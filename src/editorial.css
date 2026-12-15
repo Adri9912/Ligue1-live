@@ -534,6 +534,12 @@ button:not(:disabled):active,
 .shell {
   max-width: 1320px;
   width: min(1320px, calc(100% - 48px));
+  display: flex;
+  flex-direction: column;
+}
+
+.route-stage {
+  min-height: 100svh;
 }
 
 .brand {
@@ -1567,11 +1573,14 @@ button:not(:disabled):active,
 
 .club-crest {
   overflow: hidden;
+  background: color-mix(in srgb, var(--club) 70%, #071124);
 }
 
-.club-crest b {
+.club-crest b,
+.club-badge .club-crest b {
   max-width: 100%;
   padding: 0 2px;
+  color: #ffffff;
   overflow: hidden;
   text-overflow: clip;
   white-space: nowrap;

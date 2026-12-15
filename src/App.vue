@@ -104,7 +104,9 @@ onUnmounted(() => {
     <div v-if="state.storageError" class="alert warning" role="status">{{ state.storageError }}</div>
     <div v-if="state.error && !isRetro && !isInformation" class="alert error" role="alert"><div><strong>Le chargement n’a pas abouti.</strong><p>{{ state.error }}</p></div><button class="button" :disabled="state.refreshing || state.refreshMode === 'pause'" @click="load({ manual: true })">{{ state.refreshing ? 'Chargement…' : 'Réessayer' }}</button></div>
     <div v-if="state.loading && !isRetro && !isInformation" class="loading-state initial-loading-state" role="status"><span class="loader"></span><h1>On prépare le terrain…</h1><p>Chargement des rencontres et du classement.</p></div>
-    <RouterView v-else-if="state.mode || isRetro || isInformation" :key="BreakUiToggle ? devViewKey : undefined" />
+    <div v-else-if="state.mode || isRetro || isInformation" class="route-stage">
+      <RouterView :key="BreakUiToggle ? devViewKey : undefined" />
+    </div>
     <div v-else-if="state.error" class="empty panel"><Icon name="ball" :size="44" /><h1>Les données ne sont pas encore accessibles</h1><p>Vérifiez la clé et la saison dans le fichier .env du serveur. Aucune donnée fictive ne remplace silencieusement l’API.</p></div>
     <footer class="site-footer"><span class="league-footer-mark" role="img" aria-label="Logo de la Ligue 1"></span><RouterLink to="/" class="footer-brand">LIGUE 1 LIVE<span>·</span></RouterLink><p>Le championnat, au plus près.</p><span>{{ route.path === '/actualites' ? 'Actualités : Maxifoot · Projet indépendant' : isClubs ? 'Palmarès : LFP · Projet indépendant' : isRetro ? 'Archives : API-Football · Projet indépendant' : state.mode === 'demo' ? 'Démonstration · Projet indépendant' : `Données : ${state.source === 'highlightly' ? 'Highlightly' : 'API-Football'} · Projet indépendant` }}</span><nav class="footer-links" aria-label="Informations sur le site"><RouterLink to="/a-propos">À propos</RouterLink><span aria-hidden="true">·</span><RouterLink to="/contact">Contact</RouterLink></nav></footer>
   </main>

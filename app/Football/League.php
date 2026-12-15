@@ -78,19 +78,105 @@ class League
         if ($this->client->provider==='highlightly') {
             $body=$result['data'];
             if (($body['league']['id']??null)!==52695 || ($body['league']['season']??null)!==$this->season) throw new ApiError('Classement reçu pour une autre saison ou compétition.');
-            $group=collect($body['groups']??[])->first(fn($g)=>count($g['standings']??[])===18) ?? ($body['groups'][0]??[]);
+            $group=self::highlightlyGroup($body);
             if (empty($group['standings'])) throw new ApiError('Classement indisponible.');
             $standings=array_map(fn($r)=>['rank'=>$r['position'],'team'=>self::team($r['team']),'points'=>$r['points'],'difference'=>$r['total']['scoredGoals']-$r['total']['receivedGoals'],'form'=>'','played'=>$r['total']['games'],'wins'=>$r['total']['wins'],'draws'=>$r['total']['draws'],'losses'=>$r['total']['loses'],'goalsFor'=>$r['total']['scoredGoals'],'goalsAgainst'=>$r['total']['receivedGoals']],$group['standings']);
             $teams=array_column($standings,'team'); $stale=$result['stale'];
         } else {
             $standings=Normalize::standings($result['data']);
             $clubs=$this->client->request('teams',$this->params(),$daily,$manual);
-            $teams=array_map(fn($r)=>[...self::team($r['team']),'founded'=>$r['team']['founded']??null,'stadium'=>$r['venue']['name']??null,'city'=>$r['venue']['city']??null],$clubs['data']);
+            $teams=self::apiTeams($clubs['data']);
             $stale=$result['stale']||$coverage['stale']||$clubs['stale'];
         }
+        Cache::forever($this->summaryKey('teams'),['data'=>$teams,'time'=>$result['fetchedAt']]);
         Cache::forever($this->summaryKey('standings'),['time'=>$result['fetchedAt'],'signature'=>$result['signature']]);
         return ['teams'=>$teams,'standings'=>$standings,'fetchedAt'=>$result['fetchedAt'],'stale'=>$stale];
     }
+    private static function apiTeams(array $rows): array
+    {
+        return array_map(fn ($row) => [
+            ...self::team($row['team']),
+            'founded' => $row['team']['founded'] ?? null,
+            'stadium' => $row['venue']['name'] ?? null,
+            'city' => $row['venue']['city'] ?? null,
+        ], $rows);
+    }
+
+    private static function highlightlyGroup(array $body): array
+    {
+        $groups = $body['groups'] ?? [];
+        return collect($groups)->first(fn ($group) => count($group['standings'] ?? []) === 18) ?? ($groups[0] ?? []);
+    }
+
+    // Le rendu des pages et le sitemap ne doivent jamais déclencher d’actualisation.
+    public function cachedCatalog(): array
+    {
+        if (!$this->client->key()) {
+            $demo = new Demo;
+            $overview = $demo->overview();
+            return [
+                'mode' => 'demo', 'season' => $this->season, 'matches' => $demo->matches()['matches'],
+                'teams' => $overview['teams'], 'standings' => $overview['standings'],
+                // Demo décale le calendrier une fois par jour à minuit à Paris.
+                'updatedAt' => (int) now('Europe/Paris')->startOfDay()->getTimestampMs(),
+            ];
+        }
+
+        $matches = Cache::get($this->summaryKey('matches'));
+        $clubs = Cache::get($this->summaryKey('teams'));
+        $table = $this->client->cached('standings', $this->params());
+        $teams = $clubs['data'] ?? [];
+        $body = $table['data'] ?? [];
+        if ($this->client->provider === 'highlightly') {
+            $valid = ($body['league']['id'] ?? null) === 52695 && ($body['league']['season'] ?? null) === $this->season;
+            $rows = $valid ? (self::highlightlyGroup($body)['standings'] ?? []) : [];
+        } else {
+            if (!$teams) {
+                $clubs = $this->client->cached('teams', $this->params());
+                $teams = self::apiTeams($clubs['data'] ?? []);
+            }
+            $rows = $body[0]['league']['standings'][0] ?? [];
+        }
+        $standings = array_map(fn ($row) => [
+            'team' => self::team($row['team']), 'rank' => $row['position'] ?? $row['rank'] ?? null,
+            'points' => $row['points'] ?? null,
+        ], $rows);
+
+        // Fusionner toutes les sources en cache par identifiant pour éviter un faux 404 ou un sitemap incomplet en cache partiel.
+        $mergedTeams = [];
+        $mergeTeam = static function (array $team) use (&$mergedTeams): void {
+            $id = $team['id'] ?? $team['providerId'] ?? null;
+            if ($id === null) {
+                return;
+            }
+            $existing = $mergedTeams[$id] ?? [];
+            foreach ($team as $key => $value) {
+                if ($value !== null && $value !== '') {
+                    $existing[$key] = $value;
+                } elseif (!array_key_exists($key, $existing)) {
+                    $existing[$key] = $value;
+                }
+            }
+            $mergedTeams[$id] = $existing;
+        };
+        foreach ($matches['data'] ?? [] as $match) {
+            if (!empty($match['home'])) $mergeTeam($match['home']);
+            if (!empty($match['away'])) $mergeTeam($match['away']);
+        }
+        foreach ($standings as $row) {
+            if (!empty($row['team'])) $mergeTeam($row['team']);
+        }
+        foreach ($teams as $team) {
+            $mergeTeam($team);
+        }
+
+        return [
+            'mode' => 'api', 'season' => $this->season, 'matches' => $matches['data'] ?? [],
+            'teams' => array_values($mergedTeams), 'standings' => $standings,
+            'updatedAt' => max($matches['time'] ?? null, $clubs['time'] ?? null, $table['time'] ?? null),
+        ];
+    }
+
     public function metadata(): array
     {
         $matches=Cache::get($this->summaryKey('matches'));$table=Cache::get($this->summaryKey('standings'));$now=Schedule::now();

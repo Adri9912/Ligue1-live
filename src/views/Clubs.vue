@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, state, chooseFavorite, isLive, isFinished, isUpcoming, day, time } from '../state'
 import { resolveClubId, clubPath, clubAccent } from '../slugs.js'
+import { setHeadMeta } from '../head.js'
 import { useSlidingIndicator } from '../useMotionEffects.js'
 import Badge from '../components/Badge.vue'
 import Icon from '../components/Icon.vue'
@@ -129,17 +130,31 @@ watch(selected, () => {
   load()
 }, { immediate: true })
 
-watch([team, () => route.params.slug, () => route.fullPath], ([currentTeam, slug]) => {
+watch([team, isNotFound, () => route.params.slug, () => route.fullPath], ([currentTeam, notFound, slug]) => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
   if (slug && currentTeam) {
     const canonical = clubPath(currentTeam)
     if (canonical !== '/clubs' && route.path !== canonical) {
       router.replace({ path: canonical, query: route.query, hash: route.hash })
     }
-    if (typeof document !== 'undefined') {
-      document.title = `${currentTeam.fullName || currentTeam.name} · Ligue 1 Live`
-    }
-  } else if (!slug && typeof document !== 'undefined') {
-    document.title = 'Clubs · Ligue 1 Live'
+    setHeadMeta({
+      title: `${currentTeam.fullName || currentTeam.name} — Matchs, effectif & classement · Ligue 1 Live`,
+      robots: 'index, follow',
+      canonical: origin && canonical ? `${origin}${canonical}` : undefined,
+    })
+  } else if (slug && notFound) {
+    setHeadMeta({
+      title: 'Club introuvable · Ligue 1 Live',
+      robots: 'noindex, follow',
+      canonical: null,
+      clearJsonLd: true,
+    })
+  } else if (!slug) {
+    setHeadMeta({
+      title: 'Clubs de Ligue 1 · Ligue 1 Live',
+      robots: 'index, follow',
+      canonical: origin ? `${origin}/clubs` : undefined,
+    })
   }
 }, { immediate: true, flush: 'post' })
 

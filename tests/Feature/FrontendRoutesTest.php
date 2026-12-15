@@ -11,8 +11,14 @@ class FrontendRoutesTest extends TestCase
         if($made)file_put_contents($directory.'/index.html','<!doctype html><div id="app"></div>');
         try {
             $page=$this->get('/mon-equipe')->assertOk()->assertHeader('Cache-Control','no-cache, public')->assertHeader('X-Content-Type-Options','nosniff');
-            $this->assertSame($directory.'/index.html',$page->baseResponse->getFile()->getPathname());
+            $page->assertHeader('Content-Type','text/html; charset=utf-8')
+                ->assertSee('<div id="app">',false)
+                ->assertSee('<title>Mon équipe · Ligue 1 Live</title>',false)
+                ->assertSee('<meta name="description"',false)
+                ->assertSee('<meta name="robots" content="noindex, follow">',false)
+                ->assertDontSee('rel="canonical"',false);
             $response=$this->get('/assets/'.$file)->assertOk();
+            $this->assertSame([],$response->headers->getCookies(),'Les assets publics ne doivent pas émettre de cookies de session');
             $this->assertStringContainsString('text/javascript',$response->headers->get('Content-Type'));
             $this->assertStringContainsString('immutable',$response->headers->get('Cache-Control'));
             foreach(['/.env','/composer.json','/storage/logs/laravel.log','/assets/../../.env','/api/unknown'] as $path) {

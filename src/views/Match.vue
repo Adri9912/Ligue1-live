@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, state, isLive, isUpcoming, statusLabel, day, time } from '../state'
 import { resolveMatchId, matchPath, clubPath, clubAccent } from '../slugs.js'
+import { setHeadMeta } from '../head.js'
 import { useSlidingIndicator } from '../useMotionEffects.js'
 import Badge from '../components/Badge.vue'
 import Icon from '../components/Icon.vue'
@@ -20,6 +21,7 @@ const tab = ref('events')
 const detailTabsRef = ref(null)
 
 const matchId = computed(() => resolveMatchId(route.params.slug))
+const isNotFound = computed(() => !loading.value && (!matchId.value || (Boolean(error.value) && !detail.value)))
 
 const matchThemeStyle = computed(() => {
   const fixture = detail.value?.fixture
@@ -78,15 +80,26 @@ watch(() => state.refreshSerial, () => {
   if (matchId.value) loadDetail({ manual: state.lastRefreshWasManual })
 })
 
-watch([detail, () => route.params.slug, () => route.fullPath], ([currentDetail]) => {
+watch([detail, isNotFound, () => route.params.slug, () => route.fullPath], ([currentDetail, notFound]) => {
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
   const fixture = currentDetail?.fixture
-  if (!fixture) return
-  const canonical = matchPath(fixture)
-  if (canonical && route.path !== canonical) {
-    router.replace({ path: canonical, query: route.query, hash: route.hash })
-  }
-  if (typeof document !== 'undefined') {
-    document.title = `${fixture.home.name} – ${fixture.away.name} · Ligue 1 Live`
+  if (fixture) {
+    const canonical = matchPath(fixture)
+    if (canonical && route.path !== canonical) {
+      router.replace({ path: canonical, query: route.query, hash: route.hash })
+    }
+    setHeadMeta({
+      title: `${fixture.home.name} – ${fixture.away.name} · Ligue 1 Live`,
+      robots: 'index, follow',
+      canonical: origin && canonical ? `${origin}${canonical}` : undefined,
+    })
+  } else if (notFound) {
+    setHeadMeta({
+      title: 'Match introuvable · Ligue 1 Live',
+      robots: 'noindex, follow',
+      canonical: null,
+      clearJsonLd: true,
+    })
   }
 }, { immediate: true, flush: 'post' })
 

@@ -12,6 +12,9 @@ test('slugify retire les accents et regroupe les séparateurs', () => {
   assert.equal(slugify('Saint-Étienne'), 'saint-etienne')
   assert.equal(slugify('Stade Francis-Le Blé'), 'stade-francis-le-ble')
   assert.equal(slugify('  -- Côte / d’Azur !!! '), 'cote-d-azur')
+  assert.equal(slugify('Au cœur du jeu'), 'au-coeur-du-jeu')
+  assert.equal(slugify('L’Aéroport Æ Œuf Straße'), 'l-aeroport-ae-oeuf-strasse')
+  assert.equal(slugify('Stade Brestois 29'), 'stade-brestois-29')
   assert.equal(slugify(null), '')
 })
 

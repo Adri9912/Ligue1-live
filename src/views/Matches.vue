@@ -1,7 +1,7 @@
 <script setup>
 import { account } from '../account'
 import { clubAccent, matchPath } from '../slugs.js'
-import { ref, computed, watch, toRefs, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, toRefs, onMounted, onUnmounted, nextTick } from 'vue'
 import { filterRoundMatches } from '../teamMatches.js'
 import { featuredMatches } from '../featuredMatch.js'
 import { useHeroParallax, useSlidingIndicator, useCardGlow } from '../useMotionEffects.js'
@@ -67,6 +67,7 @@ onMounted(() => {
       if (heroAutoCycling.value && !document.hidden) stepHero(1, false)
     }, 7000)
   }
+  nextTick(updateStandingsScrollState)
 })
 onUnmounted(() => {
   clearInterval(clock)
@@ -97,20 +98,74 @@ const cartoucheStatus = computed(() => {
   if (isLive(heroMatch.value)) return heroMatch.value.status === 'HT' ? 'MI-TEMPS' : heroMatch.value.elapsed ? `EN DIRECT · ${heroMatch.value.elapsed}′` : 'EN DIRECT'
   return featured.value?.isToday ? 'MATCH DU JOUR' : 'PROCHAIN RENDEZ-VOUS'
 })
-const editorialZones = [
+const fullZones = [
   ['champions', '1–3', 'LDC'],
   ['champions-qualifier', '4', 'Barr. LDC'],
   ['europa', '5', 'Europa'],
   ['conference', '6', 'Conférence'],
-]
-const fullZones = [
-  ...editorialZones,
   ['playoff', '16', 'Barrage'],
   ['relegation', '17–18', 'Relégation'],
 ]
-const standingsExpanded = ref(false)
-const visibleStandings = computed(() => standingsExpanded.value ? state.standings : state.standings.slice(0, 8))
-const displayedZones = computed(() => standingsExpanded.value ? fullZones : editorialZones)
+const standingsPanelRef = ref(null)
+const standingsScrollRatio = ref(0)
+const standingsRangeLabel = ref('')
+
+function standingsScrollBox() {
+  return standingsPanelRef.value?.querySelector('.table-scroll') || null
+}
+
+function updateStandingsScrollState() {
+  const box = standingsScrollBox()
+  if (!box || !state.standings.length) {
+    standingsScrollRatio.value = 0
+    standingsRangeLabel.value = ''
+    return
+  }
+  const max = Math.max(0, box.scrollHeight - box.clientHeight)
+  standingsScrollRatio.value = max > 0 ? Math.round((box.scrollTop / max) * 1000) : 0
+
+  const rows = [...box.querySelectorAll('tbody tr')]
+  if (!rows.length) {
+    standingsRangeLabel.value = `1–${Math.min(8, state.standings.length)} / ${state.standings.length}`
+    return
+  }
+  const boxRect = box.getBoundingClientRect()
+  const headHeight = box.querySelector('thead')?.getBoundingClientRect().height || 0
+  const visibleTop = boxRect.top + headHeight - 4
+  const visibleBottom = boxRect.bottom + 4
+  const visibleIndices = []
+  rows.forEach((row, index) => {
+    const r = row.getBoundingClientRect()
+    if (r.bottom > visibleTop + 8 && r.top < visibleBottom - 8) visibleIndices.push(index + 1)
+  })
+  const first = visibleIndices.length ? visibleIndices[0] : 1
+  const last = visibleIndices.length ? visibleIndices.at(-1) : Math.min(8, rows.length)
+  standingsRangeLabel.value = `${first}–${last} / ${state.standings.length}`
+}
+
+function onStandingsContainerScroll(event) {
+  if (event.target?.classList?.contains('table-scroll')) updateStandingsScrollState()
+}
+
+function onStandingsSliderInput(event) {
+  const box = standingsScrollBox()
+  if (!box) return
+  const max = Math.max(0, box.scrollHeight - box.clientHeight)
+  const ratio = Math.max(0, Math.min(1000, Number(event.target.value) || 0))
+  standingsScrollRatio.value = ratio
+  box.scrollTo({ top: (ratio / 1000) * max, behavior: 'auto' })
+  updateStandingsScrollState()
+}
+
+function scrollStandingsTo(edge) {
+  const box = standingsScrollBox()
+  if (!box) return
+  const max = Math.max(0, box.scrollHeight - box.clientHeight)
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  box.scrollTo({ top: edge === 'end' ? max : 0, behavior: reduced ? 'auto' : 'smooth' })
+}
+
+watch(() => state.standings.length, () => nextTick(updateStandingsScrollState), { flush: 'post' })
 const clubShortNames = {
   PSG: 'Paris', OM: 'Marseille', ASM: 'Monaco', LOSC: 'Lille', OL: 'Lyon',
   RCL: 'Lens', RCSA: 'Strasbourg', OGCN: 'Nice', SRFC: 'Rennes', TFC: 'Toulouse',
@@ -186,7 +241,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
       </div>
     </div>
 
-    <div class="editorial-top" :class="{ 'is-standings-expanded': standingsExpanded }">
+    <div class="editorial-top">
       <section
         ref="heroSection"
         class="editorial-hero"
@@ -309,27 +364,32 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
         </div>
       </section>
 
-      <section id="home-standings-panel" class="panel editorial-standings" :class="{ 'is-expanded': standingsExpanded }" aria-label="Classement Ligue 1">
+      <section id="home-standings-panel" ref="standingsPanelRef" class="panel editorial-standings" aria-label="Classement Ligue 1" @scroll.capture="onStandingsContainerScroll">
         <div class="eds-head">
-          <h2>{{ standingsExpanded ? `Classement · ${state.standings.length} clubs` : 'Classement · Top 8' }}</h2>
+          <div class="eds-title-wrap">
+            <h2>Classement</h2>
+            <span v-if="standingsRangeLabel" class="eds-range-badge">{{ standingsRangeLabel }}</span>
+          </div>
           <RouterLink to="/classement" class="editorial-see-all">Complet{{ state.standings.length ? ` (${state.standings.length})` : '' }} <Icon name="arrow" :size="14" /></RouterLink>
         </div>
-        <StandingsTable v-if="state.standings.length" :rows="visibleStandings" compact editorial show-form />
+        <StandingsTable v-if="state.standings.length" :rows="state.standings" compact editorial show-form />
         <div v-else class="empty eds-empty"><p>Le classement de cette saison n’est pas encore disponible.</p></div>
         <div v-if="state.standings.length" class="eds-legend" aria-label="Repères européens et relégation">
-          <span v-for="[zone, pos, lbl] in displayedZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
+          <span v-for="[zone, pos, lbl] in fullZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
         </div>
-        <button
-          v-if="state.standings.length > 8"
-          type="button"
-          class="eds-expand-btn"
-          :aria-expanded="standingsExpanded"
-          aria-controls="home-standings-panel"
-          @click="standingsExpanded = !standingsExpanded"
-        >
-          <span>{{ standingsExpanded ? 'Réduire au Top 8' : `Tout le classement (${state.standings.length} équipes)` }}</span>
-          <Icon name="chevron" :size="15" class="eds-expand-chevron" :class="{ 'is-open': standingsExpanded }" />
-        </button>
+        <div v-if="state.standings.length > 8" class="eds-scroll-bar" role="group" aria-label="Curseur de défilement du classement">
+          <button type="button" class="eds-jump-btn" :class="{ active: standingsScrollRatio < 120 }" title="Aller en haut du classement (1–8)" @click="scrollStandingsTo('start')">1–8</button>
+          <input
+            type="range"
+            class="eds-slider"
+            min="0"
+            max="1000"
+            :value="standingsScrollRatio"
+            aria-label="Faire défiler les 18 équipes du classement"
+            @input="onStandingsSliderInput"
+          />
+          <button type="button" class="eds-jump-btn" :class="{ active: standingsScrollRatio > 880 }" title="Aller en bas du classement (9–18)" @click="scrollStandingsTo('end')">9–{{ state.standings.length }}</button>
+        </div>
       </section>
     </div>
 

@@ -103,6 +103,14 @@ const editorialZones = [
   ['europa', '5', 'Europa'],
   ['conference', '6', 'Conférence'],
 ]
+const fullZones = [
+  ...editorialZones,
+  ['playoff', '16', 'Barrage'],
+  ['relegation', '17–18', 'Relégation'],
+]
+const standingsExpanded = ref(false)
+const visibleStandings = computed(() => standingsExpanded.value ? state.standings : state.standings.slice(0, 8))
+const displayedZones = computed(() => standingsExpanded.value ? fullZones : editorialZones)
 const clubShortNames = {
   PSG: 'Paris', OM: 'Marseille', ASM: 'Monaco', LOSC: 'Lille', OL: 'Lyon',
   RCL: 'Lens', RCSA: 'Strasbourg', OGCN: 'Nice', SRFC: 'Rennes', TFC: 'Toulouse',
@@ -178,7 +186,7 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
       </div>
     </div>
 
-    <div class="editorial-top">
+    <div class="editorial-top" :class="{ 'is-standings-expanded': standingsExpanded }">
       <section
         ref="heroSection"
         class="editorial-hero"
@@ -244,38 +252,39 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
           <span class="editorial-freshness"><i aria-hidden="true"></i>{{ freshnessLabel }}</span>
         </div>
         <div class="editorial-hero-body">
-          <Transition name="hero-headline-reveal" mode="out-in">
-            <h1 :key="heroMatch ? heroMatch.id : 'default'" class="editorial-headline">
+          <div :key="heroMatch ? heroMatch.id : 'default'" class="hero-headline-group">
+            <h1 class="editorial-headline">
               <span class="editorial-serif">{{ heroSubtitle }}</span>
               <span class="editorial-display">{{ heroTitle }}</span>
             </h1>
-          </Transition>
-          <Transition :name="heroDirection > 0 ? 'cartouche-next' : 'cartouche-prev'" mode="out-in">
-            <div v-if="heroMatch" :key="heroMatch.id" class="editorial-cartouche" :class="{ 'is-live': isLive(heroMatch) }">
-              <div class="cartouche-head">
-                <span class="cartouche-badge" :class="{ live: isLive(heroMatch) }"><i v-if="isLive(heroMatch)" class="live-dot" aria-hidden="true"></i>{{ cartoucheStatus }}</span>
-                <span class="cartouche-venue">{{ day(heroMatch.date, { weekday: 'short', month: 'short' }) }} · {{ time(heroMatch.date) }}<template v-if="heroMatch.venue"> · {{ heroMatch.venue }}</template></span>
-              </div>
-              <div class="cartouche-row">
-                <div class="cartouche-match">
-                  <span class="cartouche-side home"><Badge :team="heroMatch.home" size="medium" /><strong>{{ heroMatch.home.name }}</strong></span>
-                  <span class="cartouche-score" :class="{ live: isLive(heroMatch) }">
-                    <template v-if="isLive(heroMatch) || isFinished(heroMatch)">{{ heroMatch.homeGoals ?? '–' }} – {{ heroMatch.awayGoals ?? '–' }}</template>
-                    <template v-else>{{ time(heroMatch.date) }}</template>
-                  </span>
-                  <span class="cartouche-side away"><strong>{{ heroMatch.away.name }}</strong><Badge :team="heroMatch.away" size="medium" /></span>
-                </div>
-                <RouterLink :to="matchPath(heroMatch)" class="button primary cartouche-cta">Voir le match <Icon name="arrow" :size="15" /></RouterLink>
-              </div>
-              <p v-if="featured.reason" class="cartouche-reason"><strong>Pourquoi ce match :</strong> {{ featured.reason }}</p>
+            <div v-if="heroMatch && featured?.reason" class="hero-reason-banner" role="note" aria-label="Pourquoi ce match est à l’affiche">
+              <span class="hero-reason-pill"><Icon name="info" :size="13" />Pourquoi ce match</span>
+              <p class="hero-reason-text">{{ featured.reason }}</p>
             </div>
-            <div v-else key="empty-cartouche" class="editorial-cartouche is-empty">
-              <div class="cartouche-row">
-                <p class="cartouche-empty-text">Aucune prochaine rencontre disponible dans le calendrier reçu.</p>
-                <a href="#rencontres" class="button primary cartouche-cta" @click="showAllMatches">Voir le calendrier <Icon name="arrow" :size="15" /></a>
-              </div>
+          </div>
+          <div v-if="heroMatch" :key="`cartouche-${heroMatch.id}`" class="editorial-cartouche" :class="[{ 'is-live': isLive(heroMatch) }, heroDirection > 0 ? 'is-next' : 'is-prev']">
+            <div class="cartouche-head">
+              <span class="cartouche-badge" :class="{ live: isLive(heroMatch) }"><i v-if="isLive(heroMatch)" class="live-dot" aria-hidden="true"></i>{{ cartoucheStatus }}</span>
+              <span class="cartouche-venue">{{ day(heroMatch.date, { weekday: 'short', month: 'short' }) }} · {{ time(heroMatch.date) }}<template v-if="heroMatch.venue"> · {{ heroMatch.venue }}</template></span>
             </div>
-          </Transition>
+            <div class="cartouche-row">
+              <div class="cartouche-match">
+                <span class="cartouche-side home"><Badge :team="heroMatch.home" size="medium" /><strong>{{ heroMatch.home.name }}</strong></span>
+                <span class="cartouche-score" :class="{ live: isLive(heroMatch) }">
+                  <template v-if="isLive(heroMatch) || isFinished(heroMatch)">{{ heroMatch.homeGoals ?? '–' }} – {{ heroMatch.awayGoals ?? '–' }}</template>
+                  <template v-else>{{ time(heroMatch.date) }}</template>
+                </span>
+                <span class="cartouche-side away"><strong>{{ heroMatch.away.name }}</strong><Badge :team="heroMatch.away" size="medium" /></span>
+              </div>
+              <RouterLink :to="matchPath(heroMatch)" class="button primary cartouche-cta">Voir le match <Icon name="arrow" :size="15" /></RouterLink>
+            </div>
+          </div>
+          <div v-else key="empty-cartouche" class="editorial-cartouche is-empty">
+            <div class="cartouche-row">
+              <p class="cartouche-empty-text">Aucune prochaine rencontre disponible dans le calendrier reçu.</p>
+              <a href="#rencontres" class="button primary cartouche-cta" @click="showAllMatches">Voir le calendrier <Icon name="arrow" :size="15" /></a>
+            </div>
+          </div>
           <div v-if="heroDeck.length > 1" ref="heroSwitcherRef" class="hero-switcher" role="tablist" aria-label="Affiches du jour" @keydown.left.prevent="stepHero(-1)" @keydown.right.prevent="stepHero(1)">
             <span class="sliding-pill hero-switcher-pill" aria-hidden="true"></span>
             <button
@@ -300,20 +309,33 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
         </div>
       </section>
 
-      <section class="panel editorial-standings" aria-label="Classement Ligue 1 Top 8">
+      <section id="home-standings-panel" class="panel editorial-standings" :class="{ 'is-expanded': standingsExpanded }" aria-label="Classement Ligue 1">
         <div class="eds-head">
-          <h2>Classement · Top 8</h2>
+          <h2>{{ standingsExpanded ? `Classement · ${state.standings.length} clubs` : 'Classement · Top 8' }}</h2>
           <RouterLink to="/classement" class="editorial-see-all">Complet{{ state.standings.length ? ` (${state.standings.length})` : '' }} <Icon name="arrow" :size="14" /></RouterLink>
         </div>
-        <StandingsTable v-if="state.standings.length" :rows="state.standings.slice(0, 8)" compact editorial show-form />
+        <StandingsTable v-if="state.standings.length" :rows="visibleStandings" compact editorial show-form />
         <div v-else class="empty eds-empty"><p>Le classement de cette saison n’est pas encore disponible.</p></div>
-        <div v-if="state.standings.length" class="eds-legend" aria-label="Repères européens">
-          <span v-for="[zone, pos, lbl] in editorialZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
+        <div v-if="state.standings.length" class="eds-legend" aria-label="Repères européens et relégation">
+          <span v-for="[zone, pos, lbl] in displayedZones" :key="zone"><i :class="zone" aria-hidden="true"></i>{{ lbl }} ({{ pos }})</span>
         </div>
+        <button
+          v-if="state.standings.length > 8"
+          type="button"
+          class="eds-expand-btn"
+          :aria-expanded="standingsExpanded"
+          aria-controls="home-standings-panel"
+          @click="standingsExpanded = !standingsExpanded"
+        >
+          <span>{{ standingsExpanded ? 'Réduire au Top 8' : `Tout le classement (${state.standings.length} équipes)` }}</span>
+          <Icon name="chevron" :size="15" class="eds-expand-chevron" :class="{ 'is-open': standingsExpanded }" />
+        </button>
       </section>
     </div>
 
     <DataControls v-if="state.mode === 'api'" class="editorial-data-controls" />
+
+    <NewsFeed compact horizontal class="home-news-strip" />
 
     <section id="rencontres" ref="matchesSectionRef" class="match-section editorial-matches" tabindex="-1">
       <div class="section-heading editorial-matches-head">
@@ -360,27 +382,42 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
     </section>
 
     <div class="editorial-bottom">
-      <section class="panel favorite-panel">
-        <div class="aside-heading"><h3>Mon équipe</h3><Icon name="heart" :size="17" /></div>
-        <template v-if="favoriteTeam">
-          <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} point${favoriteRank.points > 1 ? 's' : ''}` : 'Votre club favori' }}</span></div></div>
-          <p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p>
-          <RouterLink v-if="nextFavorite" :to="matchPath(nextFavorite)" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
-          <p v-else class="muted">Aucun prochain match disponible.</p>
-          <RouterLink to="/mon-equipe" class="button full">Suivre mon équipe <Icon name="arrow" :size="15" /></RouterLink>
-          <button class="text-button small-text" @click="state.pickerOpen = true">Changer d’équipe</button>
-        </template>
-        <template v-else>
-          <div class="favorite-art"><Icon name="heart" :size="34" /></div>
-          <h4>Un club. Votre passion.</h4>
-          <p>{{ account.enabled && !account.user ? 'Créez un compte gratuit pour recevoir un rappel e-mail 2 h avant chaque match et synchroniser vos clubs.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p>
-          <button class="button primary full" :disabled="!state.teams.length" @click="state.pickerOpen = true">Choisir mon équipe <Icon name="arrow" :size="15" /></button>
-          <RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit · 100 % sans pub <Icon name="arrow" :size="14" /></RouterLink>
-          <span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris et rappels synchronisés.' : 'Sans compte, en un clic.' }}</span>
-        </template>
-      </section>
+      <section class="panel favorite-panel favorite-banner">
+        <div class="favorite-banner-main">
+          <div class="aside-heading"><h3>Mon équipe</h3><Icon name="heart" :size="17" /></div>
+          <template v-if="favoriteTeam">
+            <div class="favorite-club"><Badge :team="favoriteTeam" size="large" /><div><h4>{{ favoriteTeam.name }}</h4><span>{{ favoriteRank ? `${favoriteRank.rank}${favoriteRank.rank === 1 ? 'er' : 'e'} du classement · ${favoriteRank.points} point${favoriteRank.points > 1 ? 's' : ''}` : 'Votre club favori' }}</span></div></div>
+          </template>
+          <template v-else>
+            <div class="favorite-banner-intro">
+              <div class="favorite-art"><Icon name="heart" :size="30" /></div>
+              <div>
+                <h4>Un club. Votre passion.</h4>
+                <p>{{ account.enabled && !account.user ? 'Créez un compte gratuit pour recevoir un rappel e-mail 2 h avant chaque match et synchroniser vos clubs.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p>
+              </div>
+            </div>
+          </template>
+        </div>
 
-      <NewsFeed compact class="home-news" />
+        <div class="favorite-banner-actions">
+          <template v-if="favoriteTeam">
+            <div class="favorite-banner-next">
+              <p class="aside-subtitle">{{ nextFavorite && isLive(nextFavorite) ? 'MATCH EN COURS' : 'PROCHAIN RENDEZ-VOUS' }}</p>
+              <RouterLink v-if="nextFavorite" :to="matchPath(nextFavorite)" class="next-match"><span>{{ nextFavorite.home.code }} <b>vs</b> {{ nextFavorite.away.code }}</span><span>{{ day(nextFavorite.date, { month: 'short' }) }} · {{ time(nextFavorite.date) }}</span></RouterLink>
+              <p v-else class="muted">Aucun prochain match disponible.</p>
+            </div>
+            <div class="favorite-banner-buttons">
+              <RouterLink to="/mon-equipe" class="button">Suivre mon équipe <Icon name="arrow" :size="15" /></RouterLink>
+              <button class="text-button small-text" @click="state.pickerOpen = true">Changer d’équipe</button>
+            </div>
+          </template>
+          <template v-else>
+            <button class="button primary" :disabled="!state.teams.length" @click="state.pickerOpen = true">Choisir mon équipe <Icon name="arrow" :size="15" /></button>
+            <RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit · 100 % sans pub <Icon name="arrow" :size="14" /></RouterLink>
+            <span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris et rappels synchronisés.' : 'Sans compte, en un clic.' }}</span>
+          </template>
+        </div>
+      </section>
     </div>
 
     <div v-if="state.source !== 'highlightly'" class="editorial-leaders">

@@ -32,7 +32,6 @@ onUnmounted(()=>{version++;clearInterval(timer);mobileQuery.removeEventListener(
 </script>
 <template>
  <section class="match-lineups" aria-label="Compositions du match">
-  <details class="lineups-info"><summary>À propos de cette composition</summary><p class="lineups-note">Onze de départ annoncé et banc transmis par le fournisseur. Les joueurs ne sont pas déplacés après les remplacements.</p></details>
   <div v-if="loading && !data" class="lineup-loading" role="status"><span class="loader"></span><p>Chargement des compositions…</p></div>
   <div v-if="error" class="alert warning" role="alert"><p>{{ error }}</p><button class="button" :disabled="loading || state.refreshMode==='pause'" @click="load(true)">Réessayer</button></div>
   <template v-if="data">
@@ -40,6 +39,7 @@ onUnmounted(()=>{version++;clearInterval(timer);mobileQuery.removeEventListener(
    <button v-if="!error && state.refreshMode === 'manual' && (data.stale || data.nextLookupAt != null)" type="button" class="button" :disabled="loading" @click="load(true)">Actualiser les compositions</button>
    <p v-if="data.unavailable" class="lineups-message" role="status">{{ data.unavailable }}</p>
    <template v-else>
+   <details class="lineups-info"><summary>À propos de cette composition</summary><p class="lineups-note">Onze de départ annoncé et banc transmis par le fournisseur. Les joueurs ne sont pas déplacés après les remplacements.</p></details>
    <div class="lineup-team-switch" role="group" aria-label="Choisir l’équipe à afficher"><button v-for="side in ['home','away']" :key="side" :aria-pressed="selectedSide===side" :aria-controls="`match-lineup-${fixture.id}-${side}`" :class="{selected:selectedSide===side}" @click="selectedSide=side"><Badge :team="data.fixture[side]" size="small" /><span>{{ data.fixture[side].name }}</span></button></div>
    <div class="match-lineups-grid">
     <section v-for="side in ['home','away']" :key="side" class="match-lineup-team" :class="{ 'inactive-lineup': selectedSide!==side }" :id="`match-lineup-${fixture.id}-${side}`" :aria-label="`Composition de ${data.fixture[side].name}`">

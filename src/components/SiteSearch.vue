@@ -79,8 +79,8 @@ onBeforeUnmount(closed)
 <style scoped>
 .site-search-toggle { width:40px; min-height:44px; height:auto; align-self:center; color:var(--muted); }
 .mobile-search-toggle { display:flex; flex:1; flex-direction:column; align-items:center; justify-content:flex-start; gap:5px; width:auto; min-width:0; padding:0; border:0; border-radius:0; background:transparent; font-size:9px; font-weight:600; }
-.site-search { width:min(580px,calc(100vw - 32px)); max-height:calc(100dvh - 48px); margin:24px auto; padding:24px; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); overflow-y:auto; overscroll-behavior:contain; }
-.site-search::backdrop { background:#07132199; }
+.site-search { width:min(580px,calc(100vw - 32px)); max-height:calc(100dvh - 48px); margin:24px auto; padding:24px; border:1px solid var(--line-strong); border-radius:16px; background:var(--dialog-surface, var(--surface)); color:var(--ink); box-shadow:0 28px 70px rgba(4,10,24,0.38); -webkit-backdrop-filter:blur(20px) saturate(160%); backdrop-filter:blur(20px) saturate(160%); overflow-y:auto; overscroll-behavior:contain; }
+.site-search::backdrop { background:var(--dialog-backdrop, #050b18cc); -webkit-backdrop-filter:blur(4px); backdrop-filter:blur(4px); }
 .site-search-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
 .site-search-heading h2 { font-size:23px; letter-spacing:-.5px; }
 .site-search-heading .icon-button { width:44px; height:44px; }
@@ -93,7 +93,7 @@ onBeforeUnmount(closed)
 .site-search-results h3 { font-size:13px; font-weight:700; color:var(--muted); margin:0 0 8px; }
 .site-search-results ul { list-style:none; padding:0; margin:0; }
 .site-search-results li+li { border-top:1px solid var(--line); }
-.site-search-results a { display:flex; align-items:center; gap:12px; padding:13px 8px; border-radius:6px; }
+.site-search-results a { display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:12px; width:100%; padding:13px 8px; border-radius:8px; text-align:left; font-size:14px; font-weight:500; color:var(--ink); }
 .site-search-results a:hover { background:var(--soft); }
 .site-search-results a>span:not(.club-badge) { flex:1; min-width:0; }
 .site-search-results strong { display:block; font-size:14px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; }

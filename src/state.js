@@ -58,25 +58,12 @@ export function syncTheme() {
   state.theme = themeAt(state.themePreference)
   if (typeof document !== 'undefined') {
     document.documentElement.dataset.theme = state.theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#080d16' : '#f4f3ef')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'dark' ? '#050914' : '#edf1f8')
   }
 }
 export function setTheme(value) { state.themePreference = ['light', 'dark'].includes(value) ? value : 'auto'; persist('l1-theme', state.themePreference); syncTheme() }
 export function toggleTheme() {
-  const next = state.theme === 'dark' ? 'light' : 'dark'
-  if (
-    typeof document !== 'undefined' &&
-    typeof window !== 'undefined' &&
-    typeof document.startViewTransition === 'function' &&
-    !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  ) {
-    const transition = document.startViewTransition(() => setTheme(next))
-    transition?.ready?.catch(() => {})
-    transition?.finished?.catch(() => {})
-    transition?.updateCallbackDone?.catch(() => {})
-    return
-  }
-  setTheme(next)
+  setTheme(state.theme === 'dark' ? 'light' : 'dark')
 }
 export async function api(path, { manual = false, method = 'GET', body } = {}) {
   let data

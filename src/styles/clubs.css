@@ -13,7 +13,6 @@
   border: 1px solid rgba(255, 255, 255, 0.24);
   background: linear-gradient(135deg, #091326 0%, #102042 48%, #070e1d 100%);
   box-shadow: 0 26px 60px -14px rgba(8, 28, 86, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transition: --club-color 420ms var(--ease-out);
   animation: editorialEnter 380ms var(--ease-out) backwards;
 }
 
@@ -33,27 +32,27 @@
 
 .club-hero-ambient {
   position: absolute;
-  width: 68%;
-  height: 120%;
-  top: -20%;
-  right: -14%;
+  width: 80%;
+  height: 136%;
+  top: -28%;
+  right: -18%;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--club-color, #0047ff) 0%, transparent 70%);
-  filter: blur(66px);
-  opacity: 0.56;
+  background: radial-gradient(circle, var(--club-color, #0047ff) 0%, color-mix(in srgb, var(--club-color, #0047ff) 44%, transparent) 34%, color-mix(in srgb, var(--club-color, #0047ff) 14%, transparent) 58%, transparent 76%);
+  opacity: 0.46;
+  will-change: transform;
   animation: heroAurora 12s ease-in-out infinite alternate;
 }
 
 .club-hero-ambient-secondary {
   position: absolute;
-  width: 52%;
-  height: 100%;
-  bottom: -30%;
-  left: -12%;
+  width: 64%;
+  height: 118%;
+  bottom: -38%;
+  left: -16%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(14, 165, 233, 0.42) 0%, transparent 72%);
-  filter: blur(60px);
-  opacity: 0.42;
+  background: radial-gradient(circle, rgba(14, 165, 233, 0.40) 0%, rgba(14, 165, 233, 0.16) 36%, transparent 74%);
+  opacity: 0.36;
+  will-change: transform;
   animation: heroAurora 14s ease-in-out -6s infinite alternate-reverse;
 }
 
@@ -61,12 +60,13 @@
   position: absolute;
   top: -32%;
   right: 18%;
-  width: 34%;
+  width: 40%;
   height: 165%;
   background: linear-gradient(180deg, color-mix(in srgb, var(--club-color, #0047ff) 82%, #ffffff) 0%, transparent 78%);
-  filter: blur(38px);
-  opacity: 0.34;
+  opacity: 0.24;
   transform: rotate(22deg);
+  -webkit-mask-image: radial-gradient(ellipse 68% 85% at 50% 24%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(ellipse 68% 85% at 50% 24%, #000 10%, transparent 72%);
   animation: heroBeamPulse 8s ease-in-out infinite alternate;
 }
 

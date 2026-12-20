@@ -3,13 +3,13 @@ import { computed, onMounted } from 'vue'
 import { news, loadNews } from '../news'
 import Icon from './Icon.vue'
 
-const props = defineProps({ compact: Boolean })
-const articles = computed(() => props.compact ? news.articles.slice(0, 2) : news.articles)
+const props = defineProps({ compact: Boolean, horizontal: Boolean })
+const articles = computed(() => props.compact ? news.articles.slice(0, 4) : news.articles)
 const date = value => new Intl.DateTimeFormat('fr-FR', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }).format(new Date(value))
 onMounted(loadNews)
 </script>
 <template>
-  <section class="news-feed" :class="{ 'news-feed-compact': compact }" :aria-label="compact ? 'Les deux dernières actualités' : 'Le fil des actualités'" :aria-busy="news.loading">
+  <section class="news-feed" :class="{ 'news-feed-compact': compact, 'news-feed-horizontal': horizontal }" :aria-label="compact ? 'Les quatre dernières actualités' : 'Le fil des actualités'" :aria-busy="news.loading">
     <div v-if="compact" class="news-heading"><h2>Actualités<span class="heading-dot">.</span></h2><RouterLink to="/actualites">Tout voir <Icon name="arrow" :size="16" /></RouterLink></div>
     <p v-if="news.loading && !news.loaded" class="news-message" role="status">Chargement des actualités…</p>
     <div v-else-if="news.error" class="news-message" role="status"><p>{{ news.articles.length ? 'Le fil n’a pas pu être actualisé. Les dernières brèves reçues restent disponibles.' : news.error }}</p><button class="text-button" :disabled="news.loading" @click="loadNews({ force: true })">Réessayer</button></div>
@@ -42,8 +42,19 @@ onMounted(loadNews)
 .news-open { grid-column:2; grid-row:1 / 3; display:flex; align-items:center; justify-content:center; width:40px; height:40px; color:var(--green-ink); border:1px solid var(--line); border-radius:50%; }
 .news-open svg { transition:transform 160ms cubic-bezier(.23,1,.32,1); }
 .news-feed-compact .news-title { font-size:15px; }
-.news-feed-compact .news-list a { grid-template-columns:minmax(0,1fr) 24px; padding:13px 0; }
+.news-feed-compact .news-list a { grid-template-columns:minmax(0,1fr) 24px; padding:10px 0; }
 .news-feed-compact .news-open { width:24px; height:24px; border:0; border-radius:0; }
+.news-feed-horizontal .news-heading { margin-bottom:10px; }
+.news-feed-horizontal .news-list { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.news-feed-horizontal .news-list li+li { border-top:0; }
+.news-feed-horizontal .news-list a { align-items:start; align-content:space-between; grid-template-columns:minmax(0,1fr) 22px; gap:8px; height:100%; padding:13px 14px; border:1px solid var(--line); border-radius:12px; background:var(--soft); overflow:hidden; }
+.news-feed-horizontal .news-list a::before { background:var(--surface); }
+.news-feed-horizontal .news-meta { font-size:11px; grid-column:1; }
+.news-feed-horizontal .news-open { grid-column:2; grid-row:1; width:22px; height:22px; }
+.news-feed-horizontal .news-title { grid-column:1 / -1; margin-top:4px; font-size:14px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.news-feed-horizontal .news-source { margin-top:10px; font-size:11px; }
+@media(max-width:960px) { .news-feed-horizontal .news-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:600px) { .news-feed-horizontal .news-list { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; gap:10px; scrollbar-width:none; padding-bottom:2px; } .news-feed-horizontal .news-list::-webkit-scrollbar { display:none; } .news-feed-horizontal .news-list li { flex:0 0 78%; max-width:270px; scroll-snap-align:start; } .news-feed-horizontal .news-list a { padding:12px 13px; } .news-feed-horizontal .news-title { font-size:13.5px; } }
 .news-source { margin-top:12px; color:var(--muted); font-size:12px; }
 .news-source a { text-decoration:underline; text-underline-offset:3px; }
 .news-message { padding:16px 0; font-size:14px; color:var(--muted); }

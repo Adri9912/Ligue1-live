@@ -17,7 +17,6 @@
   border: 1px solid rgba(255, 255, 255, 0.24);
   background: linear-gradient(135deg, #091326 0%, #102042 48%, #070e1d 100%);
   box-shadow: 0 28px 64px -14px rgba(8, 28, 86, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transition: --match-home 420ms var(--ease-out), --match-away 420ms var(--ease-out);
   animation: editorialEnter 400ms var(--ease-out) backwards;
 }
 
@@ -37,37 +36,38 @@
 
 .scoreboard-ambient {
   position: absolute;
-  width: 60%;
-  height: 110%;
-  top: -16%;
+  width: 74%;
+  height: 126%;
+  top: -24%;
   border-radius: 50%;
-  filter: blur(66px);
-  opacity: 0.56;
+  opacity: 0.46;
+  will-change: transform;
 }
 
 :root[data-theme=dark] .scoreboard-ambient {
-  opacity: 0.46;
+  opacity: 0.38;
 }
 
 .scoreboard-ambient-home {
-  left: -12%;
-  background: radial-gradient(circle, var(--match-home, #0047ff) 0%, transparent 72%);
+  left: -16%;
+  background: radial-gradient(circle, var(--match-home, #0047ff) 0%, color-mix(in srgb, var(--match-home, #0047ff) 46%, transparent) 34%, color-mix(in srgb, var(--match-home, #0047ff) 14%, transparent) 58%, transparent 76%);
   animation: heroAurora 11s ease-in-out infinite alternate;
 }
 
 .scoreboard-ambient-away {
-  right: -12%;
-  background: radial-gradient(circle, var(--match-away, #0ea5e9) 0%, transparent 72%);
+  right: -16%;
+  background: radial-gradient(circle, var(--match-away, #0ea5e9) 0%, color-mix(in srgb, var(--match-away, #0ea5e9) 46%, transparent) 34%, color-mix(in srgb, var(--match-away, #0ea5e9) 14%, transparent) 58%, transparent 76%);
   animation: heroAurora 11s ease-in-out -5.5s infinite alternate;
 }
 
 .scoreboard-beam {
   position: absolute;
   top: -30%;
-  width: 34%;
+  width: 40%;
   height: 160%;
-  filter: blur(38px);
-  opacity: 0.34;
+  opacity: 0.24;
+  -webkit-mask-image: radial-gradient(ellipse 68% 85% at 50% 24%, #000 10%, transparent 72%);
+  mask-image: radial-gradient(ellipse 68% 85% at 50% 24%, #000 10%, transparent 72%);
 }
 
 .scoreboard-beam-home {

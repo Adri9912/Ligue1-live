@@ -185,6 +185,11 @@
   --glass-highlight: rgba(255, 255, 255, 0.96);
   --glass-shadow: 0 18px 46px rgba(14, 30, 68, 0.09), 0 0 0 1px var(--glass-outline), inset 0 1px 0 var(--glass-highlight);
   --shadow: var(--glass-shadow);
+  --nav-glass-solid: #f5f8ff;
+  --nav-glass-fill: linear-gradient(165deg, rgba(255, 255, 255, 0.88), rgba(233, 241, 255, 0.65) 67%, rgba(251, 253, 255, 0.82));
+  --nav-glass-edge: rgba(255, 255, 255, 0.94);
+  --nav-glass-rim: rgba(87, 113, 160, 0.16);
+  --nav-glass-shadow: rgba(23, 45, 80, 0.16);
 
   font-family: var(--font-sans);
   font-size: 16px;
@@ -220,6 +225,11 @@
   --glass-highlight: rgba(255, 255, 255, 0.16);
   --glass-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 0 1px var(--glass-outline), inset 0 1px 0 var(--glass-highlight);
   --shadow: var(--glass-shadow);
+  --nav-glass-solid: #101a2d;
+  --nav-glass-fill: linear-gradient(165deg, rgba(34, 49, 77, 0.90), rgba(10, 18, 35, 0.78) 65%, rgba(21, 33, 56, 0.87));
+  --nav-glass-edge: rgba(187, 216, 255, 0.26);
+  --nav-glass-rim: rgba(111, 155, 219, 0.19);
+  --nav-glass-shadow: rgba(0, 0, 0, 0.42);
 }
 
 /* ==========================================================================
@@ -476,6 +486,10 @@ button:not(:disabled):active,
    Masthead & Navigation (Concept 3)
    ========================================================================== */
 
+.mobile-nav {
+  background: var(--nav-glass-solid);
+}
+
 .site-header {
   position: sticky;
   top: 0;
@@ -483,17 +497,18 @@ button:not(:disabled):active,
   height: auto;
   min-height: 66px;
   padding-top: env(safe-area-inset-top, 0px);
-  background: rgba(245, 248, 255, 0.72);
-  backdrop-filter: saturate(195%) blur(24px);
-  -webkit-backdrop-filter: saturate(195%) blur(24px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow: 0 4px 24px rgba(13, 28, 64, 0.06), inset 0 -1px 0 rgba(13, 28, 64, 0.06);
+  background: var(--nav-glass-solid);
+  border-bottom: 1px solid var(--nav-glass-rim);
+  box-shadow: 0 5px 22px -12px var(--nav-glass-shadow), inset 0 1px var(--nav-glass-edge);
 }
 
-:root[data-theme=dark] .site-header {
-  background: rgba(7, 12, 24, 0.68);
-  border-bottom-color: rgba(148, 194, 255, 0.16);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-header,
+  .mobile-nav {
+    background: var(--nav-glass-fill);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+  }
 }
 
 .scroll-progress {
@@ -1393,24 +1408,35 @@ button:not(:disabled):active,
 
 /* Cartouche flottant Liquid Glass + transitions directionnelles */
 .editorial-cartouche {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.18) 0%, rgba(15, 30, 62, 0.56) 100%);
-  backdrop-filter: blur(24px) saturate(210%);
-  -webkit-backdrop-filter: blur(24px) saturate(210%);
+  --cartouche-tint: rgba(10, 24, 49, 0.78);
+  --cartouche-reflection: rgba(221, 239, 255, 0.23);
+  background: #192b47;
   color: #f8fafc;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.34);
   padding: 15px 18px;
-  box-shadow: 0 24px 54px rgba(4, 10, 24, 0.44), inset 0 1.5px 0 rgba(255, 255, 255, 0.44);
+  box-shadow: 0 18px 36px rgba(4, 10, 24, 0.36),
+    inset 0 1px rgba(255, 255, 255, 0.54),
+    inset 0 -1px rgba(124, 184, 255, 0.22);
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
 :root[data-theme=dark] .editorial-cartouche {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.14) 0%, rgba(10, 18, 36, 0.56) 100%);
+  --cartouche-tint: rgba(8, 17, 34, 0.74);
+  --cartouche-reflection: rgba(158, 197, 255, 0.20);
   color: #f4f7fb;
-  border: 1px solid rgba(148, 197, 255, 0.32);
-  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.58), inset 0 1.5px 0 rgba(255, 255, 255, 0.28);
+  border-color: rgba(148, 197, 255, 0.32);
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .editorial-cartouche {
+    background: radial-gradient(ellipse at 2% 0%, var(--cartouche-reflection), transparent 68%),
+      var(--cartouche-tint);
+    -webkit-backdrop-filter: blur(14px) saturate(145%);
+    backdrop-filter: blur(14px) saturate(145%);
+  }
 }
 
 .cartouche-next-enter-active,
@@ -5073,19 +5099,54 @@ button:not(:disabled):active,
   opacity: 0;
 }
 
-/* Mobile Nav */
-.mobile-nav {
-  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+/* Navigation mobile flottante */
+@media (max-width: 600px) {
+  .mobile-nav {
+    inset: auto max(8px, env(safe-area-inset-right, 0px))
+      max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    gap: 2px;
+    padding: 5px;
+    border: 1px solid var(--nav-glass-edge);
+    border-radius: 22px;
+    box-shadow: 0 8px 26px var(--nav-glass-shadow),
+      0 0 0 1px var(--nav-glass-rim), inset 0 1px var(--nav-glass-edge);
+  }
+
+  .mobile-nav > a,
+  .mobile-nav > button.mobile-search-toggle {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    min-height: 46px;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px 1px;
+    border-radius: 16px;
+    font-size: clamp(10px, 2.85vw, 12px);
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .mobile-nav > a.active {
+    background: var(--green-soft);
+    box-shadow: inset 0 1px var(--nav-glass-edge), inset 0 0 0 1px var(--nav-glass-rim);
+  }
 }
 
-.mobile-nav a {
-  font-size: 12px;
-  width: auto;
-  flex: 1;
-}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .site-header,
+  .mobile-nav {
+    background: var(--nav-glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 
-.mobile-search-toggle {
-  font-size: 12px;
+  .editorial-cartouche {
+    background: #192b47;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* ==========================================================================
@@ -5288,7 +5349,7 @@ button:not(:disabled):active,
     white-space: normal;
   }
   .cartouche-match {
-    display: grid;
+    flex-basis: auto;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     align-items: center;
     gap: 8px;

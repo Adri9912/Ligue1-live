@@ -66,6 +66,7 @@ router.beforeResolve((to, from) => {
     typeof document.startViewTransition !== 'function' ||
     !from.matched.length ||
     to.path === from.path ||
+    document.querySelector('dialog[open]') ||
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   ) return
   return new Promise(resolve => {

@@ -18,6 +18,13 @@ Route::get('/robots.txt', function (Request $request) {
         'X-Content-Type-Options' => 'nosniff',
     ]);
 })->withoutMiddleware('web');
+Route::get('/llms.txt', function (Request $request, League $league) {
+    return response(Seo::llmsTxt(Seo::baseUrl($request), $league->cachedCatalog()), 200, [
+        'Content-Type' => 'text/plain; charset=utf-8',
+        'Cache-Control' => 'public, max-age=3600',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+})->withoutMiddleware('web');
 Route::get('/sitemap.xml', function (Request $request, League $league) {
     return response(Seo::sitemapXml(Seo::baseUrl($request), $league->cachedCatalog()), 200, [
         'Content-Type' => 'application/xml; charset=utf-8',

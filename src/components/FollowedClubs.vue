@@ -1,11 +1,19 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { account, accountRequest } from '../account'
 import { clubPath } from '../slugs.js'
 import { state, chooseFavorite, isLive, isUpcoming, day, time } from '../state'
 import Badge from './Badge.vue'
+const route = useRoute()
 const selected = ref(''), newReminder = ref(true), busy = ref(false), error = ref('')
 const available = computed(() => state.teams.filter(t => !account.following.teams.some(f => f.providerId === t.id && account.following.source === state.source)))
+watch(() => [route.query.club, available.value.length], ([club]) => {
+  const id = Number(club)
+  if (!selected.value && Number.isFinite(id) && available.value.some(team => team.id === id)) {
+    selected.value = String(id)
+  }
+}, { immediate: true })
 const current = team => account.following.source === state.source && state.teams.some(t => t.id === team.providerId)
 const primary = team => team.id === account.following.primaryTeamId
 const next = team => current(team) ? [...state.matches].filter(m => [m.home.id,m.away.id].includes(team.providerId) && (isLive(m)||isUpcoming(m)) && (isLive(m)||Date.parse(m.date)>=Date.now())).sort((a,b)=>Number(isLive(b))-Number(isLive(a))||Date.parse(a.date)-Date.parse(b.date))[0] : null

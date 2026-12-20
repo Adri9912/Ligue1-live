@@ -373,10 +373,10 @@ function changeRound(delta) { const index = rounds.value.indexOf(Number(round.va
         <template v-else>
           <div class="favorite-art"><Icon name="heart" :size="34" /></div>
           <h4>Un club. Votre passion.</h4>
-          <p>{{ account.enabled && !account.user ? 'Suivez vos clubs et recevez les rappels avant chaque match.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p>
+          <p>{{ account.enabled && !account.user ? 'Créez un compte gratuit pour recevoir un rappel e-mail 2 h avant chaque match et synchroniser vos clubs.' : 'Gardez votre équipe favorite au plus près du terrain.' }}</p>
           <button class="button primary full" :disabled="!state.teams.length" @click="state.pickerOpen = true">Choisir mon équipe <Icon name="arrow" :size="15" /></button>
-          <RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit <Icon name="arrow" :size="14" /></RouterLink>
-          <span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris synchronisés.' : 'Sans compte, en un clic.' }}</span>
+          <RouterLink v-if="account.enabled && !account.user" to="/inscription" class="text-button small-text">Créer un compte gratuit · 100 % sans pub <Icon name="arrow" :size="14" /></RouterLink>
+          <span v-else class="small-text muted">{{ account.enabled ? 'Compte gratuit · favoris et rappels synchronisés.' : 'Sans compte, en un clic.' }}</span>
         </template>
       </section>
 

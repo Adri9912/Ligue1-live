@@ -11,6 +11,8 @@ import Icon from '../components/Icon.vue'
 import DataFreshness from '../components/DataFreshness.vue'
 import MatchPreview from '../components/MatchPreview.vue'
 import MatchLineups from '../components/MatchLineups.vue'
+import '../styles/share.css'
+import '../styles/match.css'
 
 const route = useRoute()
 const router = useRouter()

@@ -1,10 +1,18 @@
 <script setup>
+import Badge from '../components/Badge.vue'
+import Icon from '../components/Icon.vue'
 import FollowedClubs from '../components/FollowedClubs.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { account, syncAccount, accountRequest } from '../account'
+import { state } from '../state'
 const route = useRoute(), router = useRouter()
 const mode = computed(() => route.meta.accountMode)
+const selectedClub = computed(() => {
+  const id = Number(route.query.club)
+  return Number.isFinite(id) && id > 0 ? state.teams.find(t => t.id === id) || null : null
+})
+const clubQuery = computed(() => typeof route.query.club === 'string' && /^\d+$/.test(route.query.club) ? { club: route.query.club } : undefined)
 const form = reactive({ email: '', password: '', password_confirmation: '', current_password: '' })
 const profilePassword = ref(''), securityPassword = ref(''), sessionsPassword = ref(''), deletePassword = ref('')
 const initializing = ref(true)
@@ -37,7 +45,7 @@ function finishLogin() {
     const url = new URL(route.query.redirect, window.location.origin)
     if (url.origin === window.location.origin && /^\/api\/account\/email\/verify\/\d+\/[a-f0-9]{40}$/.test(url.pathname)) { window.location.assign(url.href); return }
   }
-  return router.replace('/mon-compte')
+  return router.replace(clubQuery.value ? { path: '/mon-compte', query: clubQuery.value } : '/mon-compte')
 }
 async function loadSessions() { sessions.value = (await accountRequest('/sessions')).sessions }
 async function perform(path, method, body, after) {
@@ -61,22 +69,29 @@ watch(() => route.fullPath, initialize)
 </script>
 <template>
   <div class="account-page">
-    <div class="page-heading"><span class="eyebrow">VOTRE ESPACE LIGUE 1 LIVE</span><h1>{{ title }}</h1><p>{{ mode === 'profile' ? 'Votre adresse, votre sécurité et vos connexions.' : mode === 'login' ? 'Connectez-vous pour retrouver vos clubs et vos préférences.' : 'Un compte gratuit pour la suite de votre expérience Ligue 1 Live.' }}</p></div>
+    <div class="page-heading"><span class="eyebrow">VOTRE ESPACE LIGUE 1 LIVE</span><h1>{{ title }}</h1><p>{{ mode === 'profile' ? 'Votre adresse, votre sécurité et vos connexions.' : mode === 'login' ? 'Connectez-vous pour retrouver vos clubs, vos rappels e-mail et vos préférences.' : mode === 'register' ? '100 % gratuit · Suivez vos clubs, activez les rappels 2 h avant chaque match et synchronisez vos préférences.' : 'Un compte gratuit pour la suite de votre expérience Ligue 1 Live.' }}</p></div>
     <p v-if="error" class="alert error" role="alert">{{ error }}</p>
     <p v-if="message" class="alert warning" role="status">{{ message }}</p>
     <p v-if="!account.ready || initializing" role="status">Chargement de votre espace…</p>
     <section v-else-if="!account.enabled" class="panel account-panel"><h2>Les comptes arrivent bientôt</h2><p>Les inscriptions ne sont pas encore ouvertes.</p><RouterLink to="/" class="text-button">Retour aux matchs</RouterLink></section>
     <form v-else-if="mode !== 'profile'" class="panel account-panel" @submit.prevent="submit">
-      <h2>{{ ({ login: 'Se connecter', register: 'Créer mon compte', forgot: 'Recevoir un lien', reset: 'Choisir un mot de passe' })[mode] }}</h2>
+      <h2>{{ ({ login: 'Se connecter', register: 'Créer mon compte gratuit', forgot: 'Recevoir un lien', reset: 'Choisir un mot de passe' })[mode] }}</h2>
+      <div v-if="mode === 'register' && selectedClub" class="account-club-banner"><Badge :team="selectedClub" size="small" /><span><strong>{{ selectedClub.name }}</strong> sera prêt à être suivi dès votre inscription.</span></div>
+      <ul v-if="mode === 'register'" class="signup-benefits account-benefits">
+        <li><Icon name="check" :size="15" /><span><strong>Rappel e-mail 2 h avant chaque match</strong></span></li>
+        <li><Icon name="check" :size="15" /><span><strong>Club favori &amp; multi-clubs</strong> synchronisés sur tous vos appareils</span></li>
+        <li><Icon name="check" :size="15" /><span><strong>100 % gratuit</strong>, sans publicité, désinscription en 1 clic</span></li>
+      </ul>
       <label>Adresse e-mail<input v-model="form.email" name="email" type="email" autocomplete="email" maxlength="254" required :disabled="busy" /></label>
       <template v-if="mode !== 'forgot'">
         <label>{{ mode === 'login' ? 'Mot de passe' : 'Nouveau mot de passe' }}<input v-model="form.password" name="password" type="password" :autocomplete="mode === 'login' ? 'current-password' : 'new-password'" :minlength="mode === 'login' ? undefined : 12" maxlength="72" required :disabled="busy" aria-describedby="password-help" /></label>
         <p id="password-help" class="account-help">{{ mode === 'login' ? 'Votre mot de passe reste confidentiel.' : 'Au moins 12 caractères. Une phrase longue est facile à retenir.' }}</p>
       </template>
       <label v-if="['register', 'reset'].includes(mode)">Confirmer le mot de passe<input v-model="form.password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="72" required :disabled="busy" /></label>
-      <button class="button primary full" :disabled="busy">{{ busy ? 'Un instant…' : ({ login: 'Se connecter', register: 'Créer mon compte', forgot: 'Envoyer le lien', reset: 'Enregistrer le mot de passe' })[mode] }}</button>
-      <p v-if="mode === 'register'" class="account-help">Vous recevrez un e-mail pour vérifier votre adresse. Les e-mails sportifs nécessiteront une activation séparée.</p>
-      <div class="account-links account-entry-links"><RouterLink v-if="mode === 'login'" to="/inscription">Créer un compte</RouterLink><RouterLink v-if="mode === 'login'" to="/mot-de-passe/oublie">Mot de passe oublié ?</RouterLink><RouterLink v-if="mode !== 'login'" to="/connexion">Retour à la connexion</RouterLink></div>
+      <button class="button primary full" :disabled="busy">{{ busy ? 'Un instant…' : ({ login: 'Se connecter', register: 'Créer mon compte gratuit', forgot: 'Envoyer le lien', reset: 'Enregistrer le mot de passe' })[mode] }}</button>
+      <p v-if="mode === 'register'" class="account-help">Un e-mail confirmera votre adresse. Vos rappels avant match sont réglables club par club et désactivables en 1 clic.</p>
+      <div v-if="mode === 'login'" class="account-switch-cta"><span>Nouveau sur Ligue 1 Live ?</span><RouterLink class="button full" :to="clubQuery ? { path: '/inscription', query: clubQuery } : '/inscription'">Créer un compte gratuit</RouterLink></div>
+      <div class="account-links account-entry-links"><RouterLink v-if="mode === 'login'" to="/mot-de-passe/oublie">Mot de passe oublié ?</RouterLink><RouterLink v-if="mode !== 'login'" :to="clubQuery ? { path: '/connexion', query: clubQuery } : '/connexion'">Déjà un compte ? Se connecter</RouterLink></div>
       <RouterLink v-if="['login', 'register'].includes(mode)" to="/" class="guest-continue">Continuer sans s’inscrire</RouterLink>
     </form>
     <template v-else-if="account.user">

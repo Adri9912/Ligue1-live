@@ -35,7 +35,7 @@ test('favoris : stockage serveur, déconnexion, changement de compte et mode inc
     response={enabled:true,user:null,following:{primaryTeamId:null,source:'highlightly',teams:[]}}
     await accountRequest('/logout',{method:'POST',body:{}});await nextTick()
     const count=calls.length
-    await chooseFavorite(2);assert.equal(state.pickerOpen,true);assert.equal(state.favorite,null)
+    await chooseFavorite(2);assert.equal(state.pickerOpen,true);assert.equal(state.favorite,null);assert.equal(state.favoriteCandidate,2)
     await refreshManually();await syncManualRefresh();assert.equal(calls.length,count);assert.equal(state.manualRefresh,null)
     account.enabled=null;state.pickerOpen=false
     await chooseFavorite(1);await nextTick();assert.equal(state.favorite,null);assert.equal(storage.get('l1-favorite'),'2')

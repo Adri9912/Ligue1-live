@@ -103,9 +103,9 @@ final class Seo
     }
 
     private static function meta(string $title, string $description, ?string $canonical = null, array $jsonLd = [],
-        int $status = 200, string $robots = 'index, follow'): array
+        int $status = 200, string $robots = 'index, follow', string $ssrHtml = ''): array
     {
-        return ['ogType' => 'website', ...compact('status', 'title', 'description', 'robots', 'canonical', 'jsonLd')];
+        return ['ogType' => 'website', ...compact('status', 'title', 'description', 'robots', 'canonical', 'jsonLd', 'ssrHtml')];
     }
 
     private static function missing(string $type): array
@@ -172,6 +172,131 @@ final class Seo
         return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items];
     }
 
+    private static function escape(string $text): string
+    {
+        return htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
+
+    private static function ssrLayout(string $title, string $lead, string $bodyHtml, string $base, array $links = []): string
+    {
+        $nav = '<nav aria-label="Navigation principale">'
+            .'<a href="'.$base.'/">Matchs</a> · '
+            .'<a href="'.$base.'/classement">Classement</a> · '
+            .'<a href="'.$base.'/clubs">Clubs</a> · '
+            .'<a href="'.$base.'/statistiques">Statistiques</a> · '
+            .'<a href="'.$base.'/actualites">Actualités</a> · '
+            .'<a href="'.$base.'/retro">Rétro</a> · '
+            .'<a href="'.$base.'/a-propos">À propos</a>'
+            .'</nav>';
+        $extraLinks = '';
+        if ($links) {
+            $items = array_map(fn ($label, $href) => '<li><a href="'.self::escape($href).'">'.self::escape($label).'</a></li>', array_keys($links), $links);
+            $extraLinks = '<ul>'.implode('', $items).'</ul>';
+        }
+        return '<main class="ssr-shell shell" style="max-width:1120px;margin:0 auto;padding:28px 20px;min-height:100svh">'
+            .$nav
+            .'<article><h1>'.self::escape($title).'</h1>'
+            .'<p>'.self::escape($lead).'</p>'
+            .$bodyHtml.$extraLinks
+            .'</article></main>';
+    }
+
+    private static function ssrHomeHtml(string $base, array $catalog): string
+    {
+        $standings = array_slice($catalog['standings'] ?? [], 0, 8);
+        $matches = array_slice($catalog['matches'] ?? [], 0, 12);
+        $parts = [];
+        if ($matches) {
+            $rows = '';
+            foreach ($matches as $m) {
+                $home = self::escape($m['home']['name'] ?? '');
+                $away = self::escape($m['away']['name'] ?? '');
+                $score = isset($m['homeGoals'], $m['awayGoals']) ? $m['homeGoals'].' - '.$m['awayGoals'] : ($m['status'] ?? 'À venir');
+                $href = self::escape($base.self::matchPath($m));
+                $rows .= "<li><a href=\"$href\">$home vs $away</a> ($score)</li>";
+            }
+            $parts[] = '<section aria-label="Affiches de Ligue 1"><h2>Rencontres récentes et à venir</h2><ul>'.$rows.'</ul></section>';
+        }
+        if ($standings) {
+            $rows = '';
+            foreach ($standings as $row) {
+                $name = self::escape($row['team']['name'] ?? '');
+                $href = self::escape($base.self::clubPath($row['team'] ?? []));
+                $rank = (int) ($row['rank'] ?? 0);
+                $pts = (int) ($row['points'] ?? 0);
+                $rows .= "<li>$rank. <a href=\"$href\">$name</a> — $pts pts</li>";
+            }
+            $parts[] = '<section aria-label="Classement Top 8"><h2>Classement de Ligue 1</h2><ol>'.$rows.'</ol></section>';
+        }
+        return self::ssrLayout('Ligue 1 Live — Matchs, résultats & classement en direct', self::PAGES['/'][1], implode('', $parts), $base);
+    }
+
+    private static function ssrStandingsHtml(string $base, array $catalog): string
+    {
+        $rows = '';
+        foreach ($catalog['standings'] ?? [] as $row) {
+            $rank = (int) ($row['rank'] ?? 0);
+            $name = self::escape($row['team']['fullName'] ?? $row['team']['name'] ?? '');
+            $pts = (int) ($row['points'] ?? 0);
+            $href = self::escape($base.self::clubPath($row['team'] ?? []));
+            $rows .= "<tr><td>$rank</td><td><a href=\"$href\">$name</a></td><td>$pts</td></tr>";
+        }
+        $table = $rows !== '' ? '<table><thead><tr><th>#</th><th>Club</th><th>Pts</th></tr></thead><tbody>'.$rows.'</tbody></table>' : '';
+        return self::ssrLayout('Classement de Ligue 1', self::PAGES['/classement'][1], $table, $base);
+    }
+
+    private static function ssrClubsIndexHtml(string $base, array $catalog): string
+    {
+        $items = '';
+        foreach ($catalog['teams'] ?? [] as $team) {
+            $name = self::escape($team['fullName'] ?? $team['name'] ?? '');
+            $href = self::escape($base.self::clubPath($team));
+            $items .= "<li><a href=\"$href\">$name</a></li>";
+        }
+        return self::ssrLayout('Clubs de Ligue 1', self::PAGES['/clubs'][1], $items ? "<ul>$items</ul>" : '', $base);
+    }
+
+    private static function faqSchema(): array
+    {
+        $faqs = [
+            ['Qu’est-ce que Ligue 1 Live ?', 'Ligue 1 Live est un site indépendant dédié au suivi du championnat de France de Ligue 1 : scores en direct, calendrier, classement général, domicile et extérieur, effectifs et statistiques.'],
+            ['Ligue 1 Live est-il gratuit ?', 'Oui, l’accès aux matchs, classements et fiches clubs ainsi que la création d’un compte personnel avec rappels e-mail avant match sont entièrement gratuits et sans publicité.'],
+            ['Comment recevoir un rappel avant les matchs de son club ?', 'Avec un compte gratuit vérifié, vous pouvez suivre un ou plusieurs clubs de Ligue 1 et activer un rappel par e-mail envoyé deux heures avant chaque coup d’envoi.'],
+        ];
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'FAQPage',
+            'mainEntity' => array_map(fn ($faq) => [
+                '@type' => 'Question',
+                'name' => $faq[0],
+                'acceptedAnswer' => ['@type' => 'Answer', 'text' => $faq[1]],
+            ], $faqs),
+        ];
+    }
+
+    private static function standingsListSchema(string $base, array $catalog): ?array
+    {
+        $items = [];
+        foreach (array_slice($catalog['standings'] ?? [], 0, 18) as $row) {
+            $team = $row['team'] ?? [];
+            $name = $team['fullName'] ?? $team['name'] ?? '';
+            if ($name === '') continue;
+            $items[] = [
+                '@type' => 'ListItem',
+                'position' => (int) ($row['rank'] ?? (count($items) + 1)),
+                'name' => $name,
+                'url' => $base.self::clubPath($team),
+            ];
+        }
+        if (!$items) return null;
+        return [
+            '@context' => 'https://schema.org',
+            '@type' => 'ItemList',
+            'name' => 'Classement de Ligue 1',
+            'itemListElement' => $items,
+        ];
+    }
+
     public static function resolve(Request $request, League $league): array
     {
         $base = self::baseUrl($request);
@@ -179,12 +304,28 @@ final class Seo
         if (isset(self::PAGES[$path])) {
             [$label, $description] = self::PAGES[$path];
             if ($path === '/') {
-                return self::meta($label, $description, $base.'/', [
+                $catalog = $league->cachedCatalog();
+                $schemas = [
                     ['@context' => 'https://schema.org', '@type' => 'WebSite', 'name' => self::SITE, 'url' => $base.'/', 'inLanguage' => 'fr-FR'],
                     ['@context' => 'https://schema.org', '@type' => 'Organization', 'name' => self::SITE, 'url' => $base.'/', 'logo' => $base.'/icons/icon-512.png'],
-                ]);
+                ];
+                if ($list = self::standingsListSchema($base, $catalog)) $schemas[] = $list;
+                return self::meta($label, $description, $base.'/', $schemas, ssrHtml: self::ssrHomeHtml($base, $catalog));
             }
-            return self::meta($label.' · '.self::SITE, $description, $base.$path, [self::breadcrumbs($base, $path, $label)]);
+            if ($path === '/classement') {
+                $catalog = $league->cachedCatalog();
+                $schemas = [self::breadcrumbs($base, $path, $label)];
+                if ($list = self::standingsListSchema($base, $catalog)) $schemas[] = $list;
+                return self::meta($label.' · '.self::SITE, $description, $base.$path, $schemas, ssrHtml: self::ssrStandingsHtml($base, $catalog));
+            }
+            if ($path === '/clubs') {
+                $catalog = $league->cachedCatalog();
+                return self::meta($label.' · '.self::SITE, $description, $base.$path, [self::breadcrumbs($base, $path, $label)], ssrHtml: self::ssrClubsIndexHtml($base, $catalog));
+            }
+            if ($path === '/a-propos') {
+                return self::meta($label.' · '.self::SITE, $description, $base.$path, [self::breadcrumbs($base, $path, $label), self::faqSchema()], ssrHtml: self::ssrLayout($label, $description, '', $base));
+            }
+            return self::meta($label.' · '.self::SITE, $description, $base.$path, [self::breadcrumbs($base, $path, $label)], ssrHtml: self::ssrLayout($label, $description, '', $base));
         }
         if (isset(self::PRIVATE_PAGES[$path])) {
             $title = self::PRIVATE_PAGES[$path].' · '.self::SITE;
@@ -222,7 +363,8 @@ final class Seo
         $schema = ['@context' => 'https://schema.org', '@type' => 'SportsTeam', 'name' => $name, 'sport' => 'Football', 'url' => $base.$path];
         if (!empty($team['logo'])) $schema['logo'] = $team['logo'];
         return self::meta("$name — Matchs, effectif & classement · Ligue 1 Live", $description, $base.$path,
-            [$schema, self::breadcrumbs($base, $path, $name)]);
+            [$schema, self::breadcrumbs($base, $path, $name)],
+            ssrHtml: self::ssrLayout($name, $description, '', $base));
     }
 
     private static function matchMeta(string $base, array $match): array
@@ -251,7 +393,7 @@ final class Seo
             'awayTeam' => ['@type' => 'SportsTeam', 'name' => $away], 'url' => $base.$path,
         ];
         if ($venue && ($match['venueSource'] ?? null) !== 'club') $event['location'] = ['@type' => 'Place', 'name' => $venue];
-        return self::meta("$name · Ligue 1 Live", $description, $base.$path, [$event, self::breadcrumbs($base, $path, $name)]);
+        return self::meta("$name · Ligue 1 Live", $description, $base.$path, [$event, self::breadcrumbs($base, $path, $name)], ssrHtml: self::ssrLayout($name, $description, '', $base));
     }
 
     public static function inject(string $html, array $meta, string $baseUrl): string
@@ -287,6 +429,9 @@ final class Seo
         }
         $html = preg_replace(['~<title\b[^>]*>.*?</title>~is', '~<meta\b[^>]*\bname\s*=\s*["\']description["\'][^>]*>~i'], '', $html);
         $head = implode("\n    ", $tags)."\n";
+        if (!empty($meta['ssrHtml'])) {
+            $html = str_replace('<div id="app"></div>', '<div id="app">'.$meta['ssrHtml'].'</div>', $html);
+        }
         $end = stripos($html, '</head>');
         if ($end !== false) return substr_replace($html, $head, $end, 0);
 
@@ -302,6 +447,45 @@ final class Seo
             'Disallow: /mon-compte', 'Disallow: /connexion', 'Disallow: /inscription',
             'Disallow: /mot-de-passe/', '', 'Sitemap: '.$baseUrl.'/sitemap.xml', '',
         ]);
+    }
+
+    public static function llmsTxt(string $baseUrl, array $catalog): string
+    {
+        $season = (int) ($catalog['season'] ?? date('Y'));
+        $nextSeason = $season + 1;
+        $isDemo = ($catalog['mode'] ?? '') === 'demo';
+        $lines = [
+            '# Ligue 1 Live',
+            '',
+            '> Suivi indépendant du championnat de France de Ligue 1 : matchs en direct, résultats par journée, classement général et domicile/extérieur, fiches clubs, effectifs et statistiques.',
+            '',
+            '- Site principal : '.$baseUrl.'/',
+            '- Plan du site XML : '.$baseUrl.'/sitemap.xml',
+            '- Saison suivie : '.$season.'–'.$nextSeason.($isDemo ? ' (catalogue de démonstration hors ligne)' : ''),
+            '',
+            '## Pages principales',
+            '',
+        ];
+        foreach (self::PAGES as $path => [$title, $desc]) {
+            $lines[] = '- ['.$title.']('.$baseUrl.$path.'): '.$desc;
+        }
+        $teams = $catalog['teams'] ?? [];
+        if ($teams) {
+            $lines[] = '';
+            $lines[] = '## Clubs de Ligue 1';
+            $lines[] = '';
+            foreach (array_slice($teams, 0, 18) as $team) {
+                $name = $team['fullName'] ?? $team['name'] ?? '';
+                if ($name === '') continue;
+                $lines[] = '- ['.$name.']('.$baseUrl.self::clubPath($team).')';
+            }
+        }
+        $lines[] = '';
+        $lines[] = '## Sources officielles et fournisseurs';
+        $lines[] = '';
+        $lines[] = '- Matchs, classements et compositions : Highlightly / API-Football';
+        $lines[] = '- Effectifs : BALLDONTLIE ; Portraits : TheSportsDB ; Actualités : Maxifoot ; Palmarès : LFP.';
+        return implode("\n", $lines)."\n";
     }
 
     public static function sitemapXml(string $baseUrl, array $catalog): string

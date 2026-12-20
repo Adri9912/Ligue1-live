@@ -61,7 +61,7 @@ onBeforeUnmount(closed)
 </script>
 
 <template>
-  <button class="icon-button site-search-toggle" :class="{ 'mobile-search-toggle': mobile }" aria-label="Rechercher un club ou un match" title="Rechercher" aria-haspopup="dialog" :aria-controls="searchId" :aria-expanded="opened" @click="open"><Icon name="search" :size="21" /><span v-if="mobile">Recherche</span></button>
+  <button class="icon-button site-search-toggle" :class="{ 'mobile-search-toggle': mobile }" :aria-label="mobile ? 'Recherche de clubs ou de matchs' : 'Rechercher un club ou un match'" title="Rechercher" aria-haspopup="dialog" :aria-controls="searchId" :aria-expanded="opened" @click="open"><Icon name="search" :size="21" /><span v-if="mobile">Recherche</span></button>
   <dialog :id="searchId" ref="dialog" class="site-search" :aria-labelledby="`${searchId}-title`" @close="closed" @click="outside" @keydown="trapTab" @keydown.esc.prevent="close">
     <div class="site-search-heading"><h2 :id="`${searchId}-title`">Rechercher</h2><button class="icon-button" aria-label="Fermer la recherche" @click="close"><Icon name="close" /></button></div>
     <form role="search" @submit.prevent="submit">

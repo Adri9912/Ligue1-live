@@ -16,6 +16,8 @@ import ClubNotifications from '../components/ClubNotifications.vue'
 import NextTeamMatch from '../components/NextTeamMatch.vue'
 import TeamForm from '../components/TeamForm.vue'
 import MatchCard from '../components/MatchCard.vue'
+import '../styles/share.css'
+import '../styles/clubs.css'
 
 const route = useRoute()
 const router = useRouter()
@@ -158,6 +160,11 @@ async function load(manual = false) {
   result.value = null
   error.value = ''
   if (!selected.value) {
+    loading.value = false
+    return
+  }
+  if (state.mode === 'demo') {
+    error.value = 'Effectif indisponible en mode démonstration.'
     loading.value = false
     return
   }

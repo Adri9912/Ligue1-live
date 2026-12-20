@@ -467,5 +467,19 @@ PHP;
         $this->assertSame(array_unique($urls), $urls);
         foreach (['/', ...self::PAGES, self::CLUB, self::MATCH] as $path) $this->assertContains(self::BASE.$path, $urls);
         foreach (['/mon-equipe', ...self::PRIVATE_PAGES] as $path) $this->assertStringNotContainsString($path, $xml);
+
+        $llms = $this->get('/llms.txt')->assertOk()
+            ->assertHeader('Content-Type', 'text/plain; charset=utf-8')
+            ->assertHeader('Cache-Control', 'max-age=3600, public')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertSee('# Ligue 1 Live')
+            ->assertSee(self::BASE.'/sitemap.xml')
+            ->assertSee(self::BASE.self::CLUB);
+        $this->assertSame([], $llms->headers->getCookies(), '/llms.txt ne doit pas émettre de cookie de session');
+
+        $homeHtml = $this->get('/')->assertOk()->assertSee('<div id="app"><main', false)->assertSee('Olympique de Marseille')->getContent();
+        $this->assertArrayHasKey('ItemList', $this->schemas($homeHtml));
+        $aboutHtml = $this->get('/a-propos')->assertOk()->getContent();
+        $this->assertArrayHasKey('FAQPage', $this->schemas($aboutHtml));
     }
 }

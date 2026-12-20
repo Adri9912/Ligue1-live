@@ -25,13 +25,28 @@ watch(() => state.pickerOpen, async open => {
     state.favoriteCandidate = null; dialog.value.showModal()
   } else { candidate.value = null; state.favoriteCandidate = null; dialog.value.close() }
 })
+const signupRoute = computed(() => candidate.value ? { path: '/inscription', query: { club: String(candidate.value.id) } } : '/inscription')
+const loginRoute = computed(() => candidate.value ? { path: '/connexion', query: { club: String(candidate.value.id) } } : '/connexion')
 </script>
 <template>
   <dialog ref="dialog" class="team-dialog" aria-labelledby="team-picker-title" @close="state.pickerOpen = false" @click="e => { if (e.target === dialog) state.pickerOpen = false }">
-    <div class="dialog-head"><div><span class="eyebrow">VOTRE CLUB, VOTRE PASSION</span><h2 id="team-picker-title">{{ candidate ? 'Votre club, vos rappels' : 'Choisissez votre équipe' }}</h2></div><button class="icon-button" aria-label="Fermer" @click="state.pickerOpen = false"><Icon name="close" /></button></div>
+    <div class="dialog-head"><div><span class="eyebrow">VOTRE CLUB, VOTRE PASSION</span><h2 id="team-picker-title">{{ candidate ? (account.enabled !== false && !account.user ? `Suivre ${candidate.name}` : 'Votre club, vos rappels') : 'Choisissez votre équipe' }}</h2></div><button class="icon-button" aria-label="Fermer" @click="state.pickerOpen = false"><Icon name="close" /></button></div>
     <p v-if="state.favoriteError" class="alert error" role="alert">{{ state.favoriteError }}</p>
     <p v-if="!account.ready" role="status">Chargement de votre espace…</p>
-    <div v-else-if="account.enabled !== false && !account.user" class="favorite-signup"><h3>Suivez votre club préféré !</h3><p>Connectez-vous pour enregistrer votre équipe favorite et retrouver vos clubs sur tous vos appareils.</p><RouterLink class="button primary full" to="/connexion">Se connecter</RouterLink><div class="account-links account-entry-links"><RouterLink to="/inscription">Créer un compte</RouterLink></div><RouterLink to="/" class="guest-continue" @click="state.pickerOpen = false">Continuer sans s’inscrire</RouterLink></div>
+    <div v-else-if="account.enabled !== false && !account.user" class="favorite-signup">
+      <div v-if="candidate" class="favorite-signup-club"><Badge :team="candidate" size="medium" /><div><strong>{{ candidate.fullName || candidate.name }}</strong><span>Votre futur club principal</span></div></div>
+      <h3>{{ candidate ? 'Créez votre compte gratuit en 30 s' : 'Créez un compte gratuit pour suivre votre club' }}</h3>
+      <ul class="signup-benefits">
+        <li><Icon name="check" :size="15" /><span><strong>Rappel par e-mail 2 h avant chaque match</strong> (désactivable en 1 clic)</span></li>
+        <li><Icon name="check" :size="15" /><span><strong>Club favori + suivi multi-clubs</strong> synchronisés sur tous vos appareils</span></li>
+        <li><Icon name="check" :size="15" /><span><strong>Alertes en direct &amp; actualisation manuelle</strong> · 100 % gratuit, sans pub</span></li>
+      </ul>
+      <div class="favorite-signup-actions">
+        <RouterLink class="button primary full" :to="signupRoute" @click="state.pickerOpen = false">Créer mon compte gratuit</RouterLink>
+        <RouterLink class="button full" :to="loginRoute" @click="state.pickerOpen = false">Déjà inscrit ? Se connecter</RouterLink>
+      </div>
+      <button type="button" class="guest-continue" @click="state.pickerOpen = false">Continuer sans compte</button>
+    </div>
     <form v-else-if="candidate" class="favorite-confirm" @submit.prevent="chooseFavorite(candidate.id, { remindersEnabled: reminder })">
       <div class="favorite-confirm-club"><Badge :team="candidate" size="large" /><strong>{{ candidate.name }}</strong></div>
       <label class="reminder-default"><input v-model="reminder" type="checkbox" :disabled="state.favoriteSaving" /><span><strong>Rappel par e-mail 2 h avant les matchs</strong><small>Option précochée pour ce nouveau club. Vous pouvez la décocher maintenant ou la modifier ensuite dans Mon équipe.</small></span></label>

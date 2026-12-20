@@ -39,7 +39,7 @@ export async function chooseFavorite(id, { remindersEnabled } = {}) {
   if (state.favoriteSaving) return
   state.favoriteError = ''
   if (account.enabled !== false) {
-    if (!account.user) { state.pickerOpen = true; return }
+    if (!account.user) { state.favoriteCandidate = id || null; state.pickerOpen = true; return }
     const followed = account.following.source === state.source && account.following.teams.some(team => team.providerId === id)
     if (id && !followed && account.following.remindersAvailable && remindersEnabled === undefined) {
       state.favoriteCandidate = id; state.pickerOpen = true; return

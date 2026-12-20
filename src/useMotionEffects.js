@@ -96,6 +96,30 @@ export function useHeroParallax(heroRef) {
   })
 }
 
+const pendingMeasures = new Set()
+let sharedMeasureFrame = 0
+
+function flushSlidingMeasures() {
+  sharedMeasureFrame = 0
+  const jobs = [...pendingMeasures]
+  pendingMeasures.clear()
+
+  // Phase 1 : toutes les lectures de géométrie groupées avant toute mutation DOM.
+  const snapshots = jobs.map(job => job.read())
+  // Phase 2 : toutes les écritures de style groupées pour éviter les reflows en cascade.
+  for (let i = 0; i < jobs.length; i++) {
+    if (snapshots[i]) jobs[i].write(snapshots[i])
+  }
+}
+
+function enqueueMeasure(job) {
+  if (typeof window === 'undefined') return
+  pendingMeasures.add(job)
+  if (!sharedMeasureFrame) {
+    sharedMeasureFrame = window.requestAnimationFrame(flushSlidingMeasures)
+  }
+}
+
 /**
  * Pilule indicatrice glissante sans re-render Vue, recalibrée sur redimensionnement et polices.
  */
@@ -104,39 +128,53 @@ export function useSlidingIndicator(containerRef, activeSelector, watchDeps) {
   let readyTimer = 0
   let unmounted = false
 
-  function measure() {
-    const container = containerRef.value
-    if (!container || unmounted) return
-    const pill = container.querySelector('.sliding-pill')
-    if (!pill) return
-    const active = container.querySelector(activeSelector)
-    if (!active) {
-      pill.style.opacity = '0'
-      return
-    }
+  const job = {
+    read() {
+      const container = containerRef.value
+      if (!container || unmounted) return null
+      const pill = container.querySelector('.sliding-pill')
+      if (!pill) return null
+      const active = container.querySelector(activeSelector)
+      if (!active) return { container, pill, hidden: true }
 
-    let left = active.offsetLeft
-    let top = active.offsetTop
-    if (active.offsetParent !== container) {
-      const cRect = container.getBoundingClientRect()
-      const aRect = active.getBoundingClientRect()
-      left = aRect.left - cRect.left + container.scrollLeft
-      top = aRect.top - cRect.top + container.scrollTop
-    }
+      const needsParentRect = active.offsetParent !== container
+      const width = active.offsetWidth
+      const height = active.offsetHeight
+      let left = active.offsetLeft
+      let top = active.offsetTop
+      if (needsParentRect) {
+        const cRect = container.getBoundingClientRect()
+        const aRect = active.getBoundingClientRect()
+        left = aRect.left - cRect.left + container.scrollLeft
+        top = aRect.top - cRect.top + container.scrollTop
+      }
+      const notReady = container.getAttribute('data-ready') !== 'true'
+      return { container, pill, hidden: false, width, height, left, top, notReady }
+    },
+    write(snap) {
+      if (unmounted) return
+      if (snap.hidden) {
+        snap.pill.style.opacity = '0'
+        return
+      }
+      snap.pill.style.width = `${snap.width}px`
+      snap.pill.style.height = `${snap.height}px`
+      snap.pill.style.transform = `translate3d(${snap.left}px, ${snap.top}px, 0)`
+      snap.pill.style.opacity = '1'
 
-    pill.style.width = `${active.offsetWidth}px`
-    pill.style.height = `${active.offsetHeight}px`
-    pill.style.transform = `translate3d(${left}px, ${top}px, 0)`
-    pill.style.opacity = '1'
+      if (snap.notReady && !readyTimer) {
+        readyTimer = window.requestAnimationFrame(() => {
+          readyTimer = 0
+          if (!unmounted && containerRef.value) {
+            containerRef.value.setAttribute('data-ready', 'true')
+          }
+        })
+      }
+    },
+  }
 
-    if (container.getAttribute('data-ready') !== 'true' && !readyTimer) {
-      readyTimer = window.requestAnimationFrame(() => {
-        readyTimer = 0
-        if (!unmounted && containerRef.value) {
-          containerRef.value.setAttribute('data-ready', 'true')
-        }
-      })
-    }
+  function scheduleMeasure() {
+    if (!unmounted) enqueueMeasure(job)
   }
 
   watch(
@@ -146,28 +184,29 @@ export function useSlidingIndicator(containerRef, activeSelector, watchDeps) {
       observer = null
       if (el) {
         if (typeof ResizeObserver !== 'undefined') {
-          observer = new ResizeObserver(measure)
+          observer = new ResizeObserver(scheduleMeasure)
           observer.observe(el)
         }
-        nextTick(measure)
+        nextTick(scheduleMeasure)
       }
     },
     { immediate: true, flush: 'post' },
   )
 
   onMounted(() => {
-    nextTick(measure)
+    nextTick(scheduleMeasure)
     if (typeof document !== 'undefined' && document.fonts?.ready) {
       document.fonts.ready.then(() => {
-        if (!unmounted) measure()
+        if (!unmounted) scheduleMeasure()
       }).catch(() => {})
     }
   })
 
-  watch(watchDeps, () => nextTick(measure), { flush: 'post' })
+  watch(watchDeps, () => nextTick(scheduleMeasure), { flush: 'post' })
 
   onUnmounted(() => {
     unmounted = true
+    pendingMeasures.delete(job)
     if (readyTimer) window.cancelAnimationFrame(readyTimer)
     observer?.disconnect()
   })

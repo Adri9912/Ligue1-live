@@ -93,7 +93,11 @@ class BallDontLieTest extends TestCase {
         $this->travel(25)->hours();config(['football.refresh_mode'=>'pause']);
         $this->getJson('/api/clubs/90011')->assertOk()->assertJsonPath('squadStale',true);Http::assertSentCount(3);
         config(['football.refresh_mode'=>'manual']);$this->getJson('/api/clubs/90011')->assertOk()->assertJsonPath('squadStale',true);Http::assertSentCount(3);
-        $this->getJson('/api/clubs/90011',['x-l1-manual-refresh'=>'1'])->assertOk()->assertJsonPath('squadStale',false);Http::assertSentCount(6);
+        config(['accounts.enabled' => false]);
+        $this->withCredentials()->withCookie('l1-refresh-visitor', str_repeat('a', 64))
+            ->postJson('/api/refresh', ['resource' => 'clubs/90011'], ['Origin' => 'http://localhost'])
+            ->assertOk()->assertJsonPath('squadStale', false)->assertJsonPath('manualRefresh.remaining', 9);
+        Http::assertSentCount(6);
         config(['football.season'=>2027]);$this->assertSame([],Clubs::cachedSquad(['name'=>'Angers']));Http::assertSentCount(6);
     }
     public function test_upstream_429_waits_before_retry_and_the_daily_safety_limit_is_separate():void {

@@ -15,7 +15,7 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
     window: {}, document: { documentElement: { dataset: { theme: 'light' } } },
     localStorage: { getItem: () => null, setItem: () => {} },
     fetch: async (path, options) => {
-      calls.push({ path, method: options.method })
+      calls.push({ path, method: options.method, ...(options.body ? { body: JSON.parse(options.body) } : {}) })
       const data = path === '/api/bootstrap' ? { ...meta, fixtures, overview }
         : path === '/api/matches' ? { ...meta, ...fixtures }
         : path === '/api/overview' ? { ...meta, ...overview }
@@ -29,7 +29,7 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
   try {
     const { account } = await import('../src/account.js')
     account.ready = true; account.enabled = false
-    const { state, load, refreshManually } = await import('../src/state.js')
+    const { state, api, load, refreshManually } = await import('../src/state.js')
     await load()
     assert.equal(state.mode, 'api')
     await refreshManually()
@@ -43,8 +43,7 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
     assert.equal(state.standingsFetchedAt, 10000)
     assert.equal(state.fetchedAt, 10000) // Compatibilité : la date globale reste la plus ancienne.
     assert.match(state.refreshNotice, /Vérifié à .*Données inchangées/)
-    assert.equal(state.lastRefreshWasManual, true)
-    assert.deepEqual(calls.filter(c => c.method === 'POST'), [{ path: '/api/refresh', method: 'POST' }])
+    assert.deepEqual(calls.filter(c => c.method === 'POST'), [{ path: '/api/refresh', method: 'POST', body: {} }])
     fixtures.fetchedAt = 30000
     await refreshManually()
     assert.match(state.refreshNotice, /Données plus récentes reçues : calendrier et scores/)
@@ -60,7 +59,6 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
     await refreshManually()
     assert.equal(state.refreshNotice, '')
     assert.equal(state.error, 'Accès refusé pour ce clic.')
-    assert.equal(state.lastRefreshWasManual, false) // Un échec ne déclenche pas de recherches manuelles secondaires.
     assert.equal(state.matchesFetchedAt, 30000)
     postFailure = false
     fixtures.stale = false
@@ -69,6 +67,10 @@ test('actualisation manuelle : conserve la page, la saison et le compteur après
     assert.equal(first, duplicate)
     await first
     assert.equal(calls.filter(c => c.method === 'POST').length, before + 1)
+    await api('/api/clubs/81/lineup?offset=3', { manual: true })
+    assert.deepEqual(calls.at(-1), {
+      path: '/api/refresh', method: 'POST', body: { resource: 'clubs/81/lineup', offset: '3' },
+    })
 
   } finally {
     names.forEach((name, i) => { if (saved[i]) Object.defineProperty(globalThis, name, saved[i]); else delete globalThis[name] })

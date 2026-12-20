@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { pollIntervalMs, shouldPollNow, shouldSyncAccountNow } from '../src/refresh-cadence.js'
+import { needsLeagueReload, pollIntervalMs, shouldPollNow, shouldSyncAccountNow } from '../src/refresh-cadence.js'
 
 const now = Date.parse('2026-10-30T18:00:00Z')
 const visible = { mode: 'api', hidden: false, now }
@@ -23,12 +23,29 @@ test('cadence : direct, coup d’envoi dans le quart d’heure et échéance ser
   assert.equal(interval({ nextRefreshAt: now + minute + 1 }), 5 * minute)
 })
 
-test('cadence : en démo, seule la vérification du thème reste active', () => {
+test('cadence : une démo visible vérifie le retour de la source réelle', () => {
   const demo = { ...visible, mode: 'demo', accountEnabled: true, alertsEnabled: true, hasFavorite: true }
   assert.equal(pollIntervalMs(demo), minute)
-  assert.equal(shouldPollNow(demo), false)
+  assert.equal(shouldPollNow(demo), true)
   assert.equal(shouldPollNow({ ...demo, hidden: true }), false)
   assert.equal(shouldSyncAccountNow(demo), false)
+})
+
+test('recharge le cache partagé et change de source sans attendre la prochaine échéance fournisseur', () => {
+  const identity = { mode: 'api', source: 'highlightly', season: 2026 }
+  const loaded = { ...identity, matchesRevision: 'A', standingsFetchedAt: now - minute }
+  const status = { ...loaded, refreshMode: 'auto', nextRefreshAt: now + 5 * minute }
+
+  assert.equal(needsLeagueReload(loaded, status, now, now), false)
+  assert.equal(needsLeagueReload(loaded, { ...status, matchesRevision: 'B' }, now, now), true)
+  assert.equal(needsLeagueReload(loaded, { ...status, standingsFetchedAt: now }, now, now), true)
+  assert.equal(needsLeagueReload(loaded, { ...status, nextRefreshAt: now }, now, now - 10 * minute), true)
+  assert.equal(needsLeagueReload(loaded, { ...status, nextRefreshAt: now }, now, now - minute), false)
+
+  const demo = { ...status, mode: 'demo', source: 'demo', matchesRevision: null, standingsFetchedAt: null }
+  assert.equal(needsLeagueReload(loaded, demo, now, now), true)
+  assert.equal(needsLeagueReload(demo, status, now, now), true)
+  assert.equal(needsLeagueReload(demo, demo, now, now), false)
 })
 
 test('cadence : onglet masqué, seules les alertes avec favori justifient un appel', () => {
@@ -198,10 +215,13 @@ test('chargement : repli en pause, appel atomique /api/bootstrap et alerte favor
   assert.equal(freshAlerts.items.length, 1, 'La transition tardive account.ready ne doit pas perdre l’alerte NS -> 1H')
   assert.match(freshAlerts.items[0].title, /C’est parti/i)
 
-  // Cas 3 : vérification de la relance manuelle (en-tête x-l1-manual-refresh: 1 sur /api/bootstrap).
-  calls.length = 0
-  await load({ manual: true })
-  assert.deepEqual(calls, [['/api/bootstrap', '1']])
+  // Lire le statut d'une autre source ne change pas l'identité des données déjà chargées.
+  const { syncStatus } = await import('../src/state.js')
+  meta.mode = 'demo'
+  meta.source = 'demo'
+  assert.equal((await syncStatus()).mode, 'demo')
+  assert.equal(state.mode, 'api')
+  assert.equal(state.source, 'highlightly')
   resetFresh(null, [])
   resetAlertBaseline(null, [])
 })

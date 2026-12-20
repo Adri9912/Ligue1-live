@@ -22,10 +22,11 @@ class RefreshController extends Controller
     public function accountStatus(Request $request) {
         return response()->json(['manualRefresh'=>$this->accountAllowance($request->user()->id)])->header('Cache-Control','no-store');
     }
-    public function accountRefresh(Request $request) {
+    public function accountRefresh(Request $request, FootballController $football) {
         if(!$request->isJson()||$request->header('origin')!==$request->getSchemeAndHttpHost()||$request->header('sec-fetch-site')==='cross-site')throw new ApiError('Origine non autorisée.',403);
         if(ApiClient::mode()==='pause')throw new ApiError('Les appels sont temporairement en pause.',409);
         $league=new League;if(!$league->client->key())throw new ApiError('Aucune actualisation réelle en démonstration.',409);
+        $action = $football->manualAction($request);
         $userId=$request->user()->id;$day=now()->utc()->format('Y-m-d');
         DB::transaction(function() use($userId,$day) {
             User::whereKey($userId)->lockForUpdate()->firstOrFail();
@@ -34,8 +35,8 @@ class RefreshController extends Controller
             if($used>=self::LIMIT)throw new ApiError('Les 10 actualisations de votre compte sont utilisées pour aujourd’hui.',429);
             DB::table('manual_refresh_counts')->updateOrInsert(['user_id'=>$userId,'day'=>$day],['used'=>$used+1]);
         });
-        $fixtures=$league->matches(true);$overview=$league->overview(true);
-        return response()->json([...$league->metadata(),'fixtures'=>$fixtures,'overview'=>$overview,'manualRefresh'=>$this->accountAllowance($userId)])->header('Cache-Control','no-store');
+        $data = $action($league);
+        return response()->json([...$league->metadata(),...$data,'manualRefresh'=>$this->accountAllowance($userId)])->header('Cache-Control','no-store');
     }
     public function status(Request $request) {
         if(config('accounts.enabled'))return response()->json(['manualRefresh'=>null,'requiresAccount'=>true])->header('Cache-Control','no-store');
@@ -45,7 +46,7 @@ class RefreshController extends Controller
             ->header('Cache-Control','no-store')
             ->cookie(self::COOKIE,$visitor,525600,'/',null,$request->isSecure(),true,false,'lax');
     }
-    public function refresh(Request $request) {
+    public function refresh(Request $request, FootballController $football) {
         if(config('accounts.enabled'))throw new ApiError('Connectez-vous pour actualiser manuellement les données.',401);
         if(!$request->isJson() || $request->header('origin')!==$request->getSchemeAndHttpHost() || $request->header('sec-fetch-site')==='cross-site')throw new ApiError('Origine non autorisée.',403);
         $visitor=$request->cookie(self::COOKIE);
@@ -53,6 +54,7 @@ class RefreshController extends Controller
         if(ApiClient::mode()==='pause')throw new ApiError('Les appels sont temporairement en pause.',409);
         $league=new League;
         if(!$league->client->key())throw new ApiError('Aucune actualisation réelle en démonstration.',409);
+        $action = $football->manualAction($request);
         // Un clic accepté compte même si le fournisseur échoue ; le budget API reste distinct.
         $key=$this->key($visitor);
         Cache::lock($key.':lock',5)->block(3,function() use($key) {
@@ -60,9 +62,8 @@ class RefreshController extends Controller
             if($used>=self::LIMIT)throw new ApiError('Les 10 actualisations de ce navigateur sont utilisées pour aujourd’hui.',429);
             Cache::put($key,$used+1,now()->utc()->addDay()->startOfDay());
         });
-        $fixtures=$league->matches(true);
-        $overview=$league->overview(true);
-        return response()->json([...$league->metadata(),'fixtures'=>$fixtures,'overview'=>$overview,'manualRefresh'=>$this->allowance($visitor)])
+        $data = $action($league);
+        return response()->json([...$league->metadata(),...$data,'manualRefresh'=>$this->allowance($visitor)])
             ->header('Cache-Control','no-store');
     }
 }

@@ -131,7 +131,7 @@ watch(matchId, () => {
 }, { immediate: true })
 
 watch(() => state.refreshSerial, () => {
-  if (matchId.value) loadDetail({ manual: state.lastRefreshWasManual })
+  if (matchId.value) loadDetail()
 })
 
 watch([detail, isNotFound, () => route.params.slug, () => route.fullPath], ([currentDetail, notFound]) => {
@@ -229,6 +229,7 @@ function eventLabel(e) {
     </div>
 
     <DataFreshness v-if="state.mode === 'api'" :fetched-at="detail.fetchedAt" :stale="detail.stale || !!error" label="Détails du match" />
+    <button v-if="detail.stale && !error && state.refreshMode === 'manual'" type="button" class="button" :disabled="loading" @click="loadDetail({ manual: true })">Actualiser les détails</button>
 
     <section class="match-scoreboard" :class="{ 'is-live': isLive(detail.fixture) }" aria-labelledby="match-clash-title">
       <div class="scoreboard-backdrop" aria-hidden="true">

@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             return response()->json([...$meta,'error' => $e->getMessage()], $e->getStatusCode())->header('Cache-Control', 'no-store');
         });
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
+            fn (Request $request) => $request->expectsJson()
+                || ($request->is('api/*') && ! $request->routeIs('verification.verify')),
         );
     })->create();

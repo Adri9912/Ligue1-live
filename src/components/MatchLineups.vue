@@ -26,10 +26,7 @@ async function load(manual=false) {
 }
 function check() { if(!document.hidden&&state.refreshMode==='auto'&&state.mode==='api'&&Date.now()>=nextAttempt)load() }
 watch(()=>props.fixture.id,()=>{version++;loading.value=false;data.value=null;selectedSide.value='home';activePlayer.value=null;load()},{immediate:true})
-watch(()=>state.refreshSerial,()=>{
- if(state.lastRefreshWasManual && state.refreshMode!=='pause' && Date.now()>=nextAttempt)load(true)
- else check()
-})
+watch(()=>state.refreshSerial,check)
 onMounted(()=>{timer=setInterval(check,60000);mobileQuery.addEventListener('change',updateLayout)})
 onUnmounted(()=>{version++;clearInterval(timer);mobileQuery.removeEventListener('change',updateLayout)})
 </script>
@@ -40,6 +37,7 @@ onUnmounted(()=>{version++;clearInterval(timer);mobileQuery.removeEventListener(
   <div v-if="error" class="alert warning" role="alert"><p>{{ error }}</p><button class="button" :disabled="loading || state.refreshMode==='pause'" @click="load(true)">Réessayer</button></div>
   <template v-if="data">
    <DataFreshness :fetched-at="data.fetchedAt" :stale="data.stale" label="Compositions" />
+   <button v-if="!error && state.refreshMode === 'manual' && (data.stale || data.nextLookupAt != null)" type="button" class="button" :disabled="loading" @click="load(true)">Actualiser les compositions</button>
    <p v-if="data.unavailable" class="lineups-message" role="status">{{ data.unavailable }}</p>
    <template v-else>
    <div class="lineup-team-switch" role="group" aria-label="Choisir l’équipe à afficher"><button v-for="side in ['home','away']" :key="side" :aria-pressed="selectedSide===side" :aria-controls="`match-lineup-${fixture.id}-${side}`" :class="{selected:selectedSide===side}" @click="selectedSide=side"><Badge :team="data.fixture[side]" size="small" /><span>{{ data.fixture[side].name }}</span></button></div>

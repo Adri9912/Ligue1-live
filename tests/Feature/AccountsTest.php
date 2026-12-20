@@ -54,6 +54,10 @@ class AccountsTest extends TestCase
     public function test_verification_requires_correct_signature_owner_email_and_unexpired_link(): void {
         $a=$this->member();$b=$this->member('autre@example.test');
         $url=URL::temporarySignedRoute('verification.verify',now()->addHour(),['id'=>$a->id,'hash'=>sha1($a->email)]);
+        $verificationPath = parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY);
+        $this->get($url)->assertRedirect('/connexion?redirect='.rawurlencode($verificationPath));
+        $this->assertFalse($a->fresh()->hasVerifiedEmail());
+        $this->getJson($url)->assertUnauthorized();
         $this->actingAs($b)->getJson($url)->assertForbidden();
         $this->actingAs($a)->withSession(['password_hash_web'=>$a->password])->getJson($url.'&tampered=1')->assertForbidden();
         $expired=URL::temporarySignedRoute('verification.verify',now()->subMinute(),['id'=>$a->id,'hash'=>sha1($a->email)]);

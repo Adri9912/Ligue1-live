@@ -61,8 +61,9 @@ class League
         }
         $matches=Clubs::withHomeStadiums($matches);
         usort($matches,fn($a,$b)=>Schedule::timestamp($a['date'])<=>Schedule::timestamp($b['date']));
-        Cache::forever($this->summaryKey('matches'),['data'=>$matches,'time'=>min($times)]);
-        return ['matches'=>$matches,'fetchedAt'=>min($times),'stale'=>$stale];
+        $revision = hash('sha256', implode(',', $times));
+        Cache::forever($this->summaryKey('matches'),['data'=>$matches,'time'=>min($times),'revision'=>$revision]);
+        return ['matches'=>$matches,'fetchedAt'=>min($times),'stale'=>$stale,'revision'=>$revision];
     }
     public function overview(bool $manual=false): array
     {
@@ -182,8 +183,20 @@ class League
         $matches=Cache::get($this->summaryKey('matches'));$table=Cache::get($this->summaryKey('standings'));$now=Schedule::now();
         $next=Schedule::nextFixtures($matches,$now);$signature=Schedule::signature($matches['data']??[]);
         if ($table && (!Schedule::standingsFresh($table,$signature,$now) || $table['signature']!==$signature)) $next=min($next,max($now,$table['time']+Schedule::HOUR));
-        $budget=$this->client->budget();
-        return ['mode'=>$this->client->key()?'api':'demo','source'=>$this->client->key()?$this->client->provider:'demo','season'=>$this->season,'refreshMinutes'=>10,'refreshMode'=>ApiClient::mode(),'budget'=>$budget,'nextRefreshAt'=>$this->client->key()&&ApiClient::mode()==='auto'&&$budget['remaining']>0&&$budget['providerRemaining']!==0?$next:null];
+        $budget = $this->client->budget();
+        $configured = (bool) $this->client->key();
+        $refreshMode = ApiClient::mode();
+        return [
+            'mode' => $configured ? 'api' : 'demo',
+            'source' => $configured ? $this->client->provider : 'demo',
+            'season' => $this->season,
+            'refreshMinutes' => 10,
+            'refreshMode' => $refreshMode,
+            'budget' => $budget,
+            'nextRefreshAt' => $configured && $refreshMode === 'auto' && $budget['remaining'] > 0 && $budget['providerRemaining'] !== 0 ? $next : null,
+            'matchesRevision' => $matches['revision'] ?? null,
+            'standingsFetchedAt' => $table['time'] ?? null,
+        ];
     }
 
     public function detail(int $id,bool $manual=false): array
@@ -197,6 +210,15 @@ class League
             if(!$match||($match['id']??null)!==$id||($match['league']['id']??null)!==52695||($match['league']['season']??null)!==$this->season)throw new ApiError('Détail de match Highlightly incohérent.');
             $details=Normalize::highlightlyDetails($match);
             $details['fixture']=Clubs::withHomeStadiums([$details['fixture']])[0];
+            if ($list['fetchedAt'] > $result['fetchedAt']) {
+                // Le score est rafraîchi indépendamment de la chronologie et des statistiques.
+                $details['fixture']['status'] = $fixture['status'];
+                $details['fixture']['elapsed'] = $fixture['elapsed'];
+                if ($fixture['homeGoals'] !== null && $fixture['awayGoals'] !== null) {
+                    $details['fixture']['homeGoals'] = $fixture['homeGoals'];
+                    $details['fixture']['awayGoals'] = $fixture['awayGoals'];
+                }
+            }
             return [...$details,'fetchedAt'=>$result['fetchedAt'],'stale'=>$result['stale']||$list['stale']];
         }
         $events=$this->client->request('fixtures/events',['fixture'=>$id],900000,$manual);$stats=$this->client->request('fixtures/statistics',['fixture'=>$id],900000,$manual);

@@ -18,7 +18,7 @@ class ManualRefreshTest extends TestCase
     }
     protected function tearDown(): void { $this->travelBack();parent::tearDown(); }
     private function key(): string { return 'football:manual-clicks:2026-10-30:'.hash('sha256',self::VISITOR); }
-    private function click() { return $this->withCookie('l1-refresh-visitor',self::VISITOR)->postJson('/api/refresh',[],['Origin'=>'http://localhost']); }
+    private function click(array $body = []) { return $this->withCookie('l1-refresh-visitor',self::VISITOR)->postJson('/api/refresh',$body,['Origin'=>'http://localhost']); }
     public function test_counter_uses_a_private_encrypted_cookie_without_calling_the_provider(): void {
         $response=$this->getJson('/api/refresh')->assertOk()->assertJsonPath('manualRefresh.remaining',10)->assertCookie('l1-refresh-visitor');
         $cookie=$response->getCookie('l1-refresh-visitor',false);
@@ -38,10 +38,30 @@ class ManualRefreshTest extends TestCase
         $this->withCookie('l1-refresh-visitor',self::VISITOR)->getJson('/api/refresh')->assertJsonPath('manualRefresh.remaining',10);
     }
     public function test_repeated_clicks_share_the_cache_and_the_counter_survives_new_requests(): void {
-        $this->click()->assertOk()->assertJsonPath('manualRefresh.remaining',9);
+        $first = $this->click()->assertOk()->assertJsonPath('manualRefresh.remaining', 9);
+        $revision = $first->json('fixtures.revision');
+        $this->assertIsString($revision);
+        $this->getJson('/api/status')->assertJsonPath('matchesRevision', $revision)
+            ->assertJsonPath('standingsFetchedAt', $first->json('overview.fetchedAt'));
         $this->click()->assertOk()->assertJsonPath('manualRefresh.remaining',8);
         $this->withCookie('l1-refresh-visitor',self::VISITOR)->getJson('/api/refresh')->assertJsonPath('manualRefresh.remaining',8);
         Http::assertSentCount(2);
+    }
+    public function test_public_reads_cannot_force_updates_and_explicit_resource_refresh_uses_the_same_quota(): void
+    {
+        config(['football.refresh_mode' => 'manual']);
+        $this->getJson('/api/matches', ['x-l1-manual-refresh' => '1'])->assertStatus(409);
+        $this->click(['resource' => 'unknown'])->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->assertNull(Cache::get($this->key()));
+
+        $this->click(['resource' => 'matches/10'])
+            ->assertOk()->assertJsonPath('fixture.id', 10)->assertJsonPath('manualRefresh.remaining', 9);
+        Http::assertSentCount(1);
+
+        Cache::put($this->key(), 10, now()->addDay());
+        $this->click(['resource' => 'matches/10'])->assertTooManyRequests();
+        Http::assertSentCount(1);
     }
     public function test_foreign_origins_forged_cookies_and_pause_cannot_spend_the_allowance(): void {
         $this->withUnencryptedCookie('l1-refresh-visitor',self::VISITOR)->postJson('/api/refresh',[],['Origin'=>'http://localhost'])->assertForbidden();

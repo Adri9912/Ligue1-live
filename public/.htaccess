@@ -5,6 +5,12 @@
 
     RewriteEngine On
 
+    # Le proxy alwaysdata renseigne le protocole de la connexion publique.
+    RewriteCond %{HTTP_HOST} ^ligue1-live\.alwaysdata\.net(?::80)?$ [NC]
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+    RewriteRule ^ https://ligue1-live.alwaysdata.net%{REQUEST_URI} [R=308,L,NE]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]

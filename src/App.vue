@@ -1,9 +1,9 @@
 <script setup>
 import { onMounted, onUnmounted, computed, defineAsyncComponent, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { state, load, syncStatus, favoriteTeam, toggleTheme, syncTheme } from './state'
+import { state, load, refreshManually, syncStatus, favoriteTeam, toggleTheme, syncTheme } from './state'
 import { account, syncAccount } from './account'
-import { pollIntervalMs, shouldPollNow, shouldSyncAccountNow } from './refresh-cadence.js'
+import { needsLeagueReload, pollIntervalMs, shouldPollNow, shouldSyncAccountNow } from './refresh-cadence.js'
 import Icon from './components/Icon.vue'
 import TeamPicker from './components/TeamPicker.vue'
 import AlertToasts from './components/AlertToasts.vue'
@@ -53,10 +53,9 @@ async function checkUpdates() {
       lastAccountSync = lastCheck
       syncAccount().catch(() => {})
     }
-    await syncStatus()
+    const status = await syncStatus()
     const now = Date.now()
-    if (!disposed && canPoll() && state.mode === 'api' && state.refreshMode === 'auto' &&
-        state.nextRefreshAt != null && now >= state.nextRefreshAt && now - lastAutomaticAttempt >= 600000) {
+    if (!disposed && canPoll() && needsLeagueReload(state, status, now, lastAutomaticAttempt)) {
       lastAutomaticAttempt = now
       await load()
     }
@@ -102,7 +101,7 @@ onUnmounted(() => {
     <DataControls v-if="state.mode === 'api' && !isHome && !isRetro && !isClubs && !isInformation" />
     <p v-if="state.favoriteError && !state.pickerOpen" class="alert error" role="alert">{{ state.favoriteError }}</p>
     <div v-if="state.storageError" class="alert warning" role="status">{{ state.storageError }}</div>
-    <div v-if="state.error && !isRetro && !isInformation" class="alert error" role="alert"><div><strong>Le chargement n’a pas abouti.</strong><p>{{ state.error }}</p></div><button class="button" :disabled="state.refreshing || state.refreshMode === 'pause'" @click="load({ manual: true })">{{ state.refreshing ? 'Chargement…' : 'Réessayer' }}</button></div>
+    <div v-if="state.error && !isRetro && !isInformation" class="alert error" role="alert"><div><strong>Le chargement n’a pas abouti.</strong><p>{{ state.error }}</p></div><button class="button" :disabled="state.refreshing || state.refreshMode === 'pause'" @click="state.refreshMode === 'manual' ? refreshManually() : load()">{{ state.refreshing ? 'Chargement…' : 'Réessayer' }}</button></div>
     <div v-if="state.loading && !isRetro && !isInformation" class="loading-state initial-loading-state" role="status"><span class="loader"></span><h1>On prépare le terrain…</h1><p>Chargement des rencontres et du classement.</p></div>
     <div v-else-if="state.mode || isRetro || isInformation" class="route-stage">
       <RouterView :key="BreakUiToggle ? devViewKey : undefined" />

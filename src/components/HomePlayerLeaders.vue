@@ -19,7 +19,7 @@ async function loadLeaders({ manual = false } = {}) {
   finally { loading.value = false }
 }
 onMounted(() => loadLeaders())
-watch(() => state.refreshSerial, () => loadLeaders({ manual: state.lastRefreshWasManual }))
+watch(() => state.refreshSerial, () => loadLeaders())
 </script>
 <template>
   <section class="panel home-leaders" :aria-labelledby="`home-${kind}-title`">
@@ -29,6 +29,7 @@ watch(() => state.refreshSerial, () => loadLeaders({ manual: state.lastRefreshWa
     <div v-else-if="error" class="home-leaders-message" role="alert"><p>{{ error }}</p><button class="text-button" @click="loadLeaders({ manual: true })" :disabled="state.refreshMode === 'pause'">Réessayer</button></div>
     <template v-else>
       <p v-if="result?.stale" class="home-leaders-cache">En cache · {{ day(result.fetchedAt, { month: 'short' }) }} à {{ time(result.fetchedAt) }}</p>
+      <button v-if="result?.stale && state.refreshMode === 'manual'" type="button" class="text-button" @click="loadLeaders({ manual: true })">Actualiser ce classement</button>
       <ol v-if="result?.players.length" class="home-leaders-list">
         <li v-for="(player, index) in result.players.slice(0, 3)" :key="player.id">
           <RouterLink :to="clubPath(player.team)" class="home-leader">

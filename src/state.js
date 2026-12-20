@@ -6,8 +6,8 @@ import { observeMatches, resetAlertBaseline } from './notifications.js'
 export { liveStatuses, finishedStatuses, isLive, isFinished }
 function read(key, fallback) { try { return localStorage.getItem(key) || fallback } catch { return fallback } }
 export const state = reactive({
-  mode: null, source: null, season: null, teams: [], standings: [], matches: [], fetchedAt: null, stale: false, matchesFetchedAt: null, standingsFetchedAt: null, matchesStale: false, standingsStale: false, refreshNotice: '',
-  refreshMode: 'auto', manualRefresh: null, budget: null, nextRefreshAt: null, controlReady: false, refreshSerial: 0, lastRefreshWasManual: false,
+  mode: null, source: null, season: null, teams: [], standings: [], matches: [], fetchedAt: null, stale: false, matchesFetchedAt: null, matchesRevision: null, standingsFetchedAt: null, matchesStale: false, standingsStale: false, refreshNotice: '',
+  refreshMode: 'auto', manualRefresh: null, budget: null, nextRefreshAt: null, controlReady: false, refreshSerial: 0,
   matchFilters: { filter: 'all', round: null, selectedTeam: '', followCurrentRound: true },
   loading: true, refreshing: false, error: '', favorite: null, favoriteSaving: false, favoriteError: '', favoriteCandidate: null,
   themePreference: ['light', 'dark'].includes(read('l1-theme', 'auto')) ? read('l1-theme', 'auto') : 'auto',
@@ -80,10 +80,25 @@ export function toggleTheme() {
 }
 export async function api(path, { manual = false, method = 'GET', body } = {}) {
   let data
+  if (manual) {
+    if (account.enabled !== false && !account.user) throw new Error('Connectez-vous pour actualiser les données.')
+    if (account.enabled === false && !state.manualRefresh) await syncManualRefresh()
+    const [resource, query] = path.slice('/api/'.length).split('?')
+    try {
+      const response = await api(account.enabled ? '/api/account/refresh' : '/api/refresh', {
+        method: 'POST', body: { ...Object.fromEntries(new URLSearchParams(query)), resource },
+      })
+      state.manualRefresh = response.manualRefresh
+      return response
+    } catch (error) {
+      await syncManualRefresh().catch(() => {})
+      throw error
+    }
+  }
   if (path.startsWith('/api/account/')) {
     data = await accountRequest(path.slice('/api/account'.length), { method, body, timeoutMs: 90000 })
   } else {
-    const response = await fetch(path, { method, signal: AbortSignal.timeout(90000), headers: { ...(manual ? { 'x-l1-manual-refresh': '1' } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    const response = await fetch(path, { method, signal: AbortSignal.timeout(90000), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
     try { data = await response.json() } catch { throw new Error('Le serveur ne répond pas correctement. Vérifiez qu’il est démarré.') }
     if (!response.ok) throw new Error(data.error || 'Impossible de charger les données.')
   }
@@ -100,7 +115,7 @@ function applyResults(fixtures, overview) {
     teams: overview.teams, standings: overview.standings, matches: fixtures.matches,
     mode: overview.mode, source: overview.source || fixtures.source || state.source, season: overview.season,
     fetchedAt: Math.min(overview.fetchedAt, fixtures.fetchedAt), stale: overview.stale || fixtures.stale,
-    matchesFetchedAt: fixtures.fetchedAt, standingsFetchedAt: overview.fetchedAt,
+    matchesFetchedAt: fixtures.fetchedAt, matchesRevision: fixtures.revision ?? null, standingsFetchedAt: overview.fetchedAt,
     matchesStale: fixtures.stale, standingsStale: overview.stale,
   })
   syncFavorite()
@@ -112,9 +127,9 @@ export function refreshManually() {
   if (pending) return pending
   if (account.enabled !== false && !account.user) { state.pickerOpen = true; return Promise.resolve() }
   const previousMatches = state.matchesFetchedAt, previousStandings = state.standingsFetchedAt
-  let completed = false
   state.refreshing = true; state.error = ''; state.refreshNotice = ''
   pending = (async () => {
+    if (account.enabled === false && !state.manualRefresh) await syncManualRefresh()
     const data = await api(account.enabled ? '/api/account/refresh' : '/api/refresh', { method: 'POST', body: {} })
     state.manualRefresh = data.manualRefresh
     applyResults(data.fixtures, { ...data, ...data.overview })
@@ -125,33 +140,32 @@ export function refreshManually() {
       : !updated.length
         ? `Vérifié à ${checkedAt} · Données inchangées. Le cache partagé limite les appels au fournisseur.`
         : `Vérifié à ${checkedAt} · Données plus récentes reçues : ${updated.join(', ')}.`
-    completed = true
   })().catch(error => { state.error = error.message }).finally(async () => {
     try { await syncManualRefresh() } catch { /* Le serveur reste responsable de la limite. */ }
-    state.loading = false; state.refreshing = false; state.lastRefreshWasManual = completed; state.refreshSerial++; pending = null
+    state.loading = false; state.refreshing = false; state.refreshSerial++; pending = null
   })
   return pending
 }
 let pending
-export function load({ manual = false } = {}) {
+export function load() {
   if (pending) return pending
   state.refreshing = true; state.error = ''; state.refreshNotice = ''
   pending = (async () => {
-    const data = await api('/api/bootstrap', { manual })
+    const data = await api('/api/bootstrap')
     applyResults(data.fixtures, { ...data, ...data.overview })
   })().catch(async error => {
     state.error = error.name === 'TimeoutError' ? 'Le chargement a pris trop de temps. Vous pouvez réessayer.' : error.message
-    if (state.mode === null) await syncStatus().catch(() => {})
+    if (state.mode === null) {
+      const status = await syncStatus().catch(() => null)
+      if (status) Object.assign(state, { mode: status.mode, source: status.source, season: status.season })
+    }
   }).finally(() => {
-    state.loading = false; state.refreshing = false; state.lastRefreshWasManual = manual; state.refreshSerial++; pending = null
+    state.loading = false; state.refreshing = false; state.refreshSerial++; pending = null
   })
   return pending
 }
-export async function syncStatus() {
-  const data = await api('/api/status')
-  if (account.ready && !account.enabled && state.source !== data.source && read('l1-favorite-source', 'api-football') !== data.source) { state.favorite = null; persist('l1-favorite', ''); resetAlertBaseline(null, []) }
-  state.source = data.source; state.mode = data.mode; state.season = data.season
-  return data
+export function syncStatus() {
+  return api('/api/status')
 }
 export const isUpcoming = match => ['NS', 'TBD', 'PST'].includes(match.status)
 export function statusLabel(match) {

@@ -50,6 +50,32 @@ class LeagueFeaturesTest extends TestCase
         $this->getJson('/api/matches/9999')->assertNotFound();Http::assertSentCount(2);
         $this->assertSame([],Normalize::apiStats([],['home'=>['id'=>1],'away'=>['id'=>2]]));
     }
+    public function test_match_detail_uses_the_newer_score_from_the_shared_calendar(): void
+    {
+        $match = $this->matchRow();
+        $match['date'] = now()->subMinutes(30)->toIso8601String();
+        $match['state'] = ['description' => 'Second half', 'score' => ['current' => '1 - 0']];
+        $finished = $match;
+        $finished['state'] = ['description' => 'Finished', 'score' => ['current' => '2 - 0']];
+        $current = $match;
+        Http::fake([
+            '*/matches?*' => function () use (&$current) {
+                return Http::response(['data' => [$current], 'pagination' => ['totalCount' => 1]]);
+            },
+            '*/matches/1001' => Http::response([$match]),
+        ]);
+
+        $initial = $this->getJson('/api/matches/1001')->assertOk()->assertJsonPath('fixture.homeGoals', 1);
+        $this->travel(11)->minutes();
+        $current = $finished;
+        $latest = $this->getJson('/api/matches')->assertOk()->assertJsonPath('matches.0.homeGoals', 2);
+        $this->assertNotSame($initial->json('matchesRevision'), $latest->json('matchesRevision'));
+        $this->getJson('/api/matches/1001')->assertOk()
+            ->assertJsonPath('fixture.status', 'FT')->assertJsonPath('fixture.homeGoals', 2)
+            ->assertJsonPath('fetchedAt', $initial->json('fetchedAt'));
+        Http::assertSentCount(3);
+    }
+
     public function test_missing_match_stadium_uses_cached_home_club_without_extra_requests(): void {
         $key='football:response:api-football:'.hash('sha256','teams?country=France');
         Cache::forever($key,['time'=>now()->getTimestampMs(),'data'=>[
